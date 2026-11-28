@@ -3,16 +3,19 @@ import { moodFromGenres } from './taste';
 import type { Kind, Profile, Title } from './types';
 
 /**
- * Live catalogue from TMDB. Set EXPO_PUBLIC_TMDB_TOKEN (a TMDB "API Read
+ * Live catalogue from TMDB. Set EXPO_PUBLIC_API_BASE (our server) or, for local
+ * testing only, EXPO_PUBLIC_TMDB_TOKEN (a TMDB "API Read
  * Access Token") in a .env file to turn it on; without it the app uses the
  * built-in sample data. Where-to-watch data comes from JustWatch via TMDB and
  * must be credited in the app (see the About screen).
  */
 const TOKEN = process.env.EXPO_PUBLIC_TMDB_TOKEN ?? '';
+/** Our own server (EAS Hosting) that holds the TMDB token. Preferred over TOKEN. */
+const API_BASE = (process.env.EXPO_PUBLIC_API_BASE ?? '').replace(/\/$/, '');
 const BASE = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/w342';
 
-export const hasLiveData = () => TOKEN.length > 0;
+export const hasLiveData = () => API_BASE.length > 0 || TOKEN.length > 0;
 
 const LANG_CODES: Record<string, string> = {
   Hindi: 'hi',
@@ -49,10 +52,11 @@ const GENRE_IDS: Record<number, string> = {
 };
 
 async function get<T>(path: string, params: Record<string, string> = {}): Promise<T> {
-  const qs = new URLSearchParams(params).toString();
-  const res = await fetch(`${BASE}${path}${qs ? `?${qs}` : ''}`, {
-    headers: { Authorization: `Bearer ${TOKEN}`, accept: 'application/json' },
-  });
+  const res = API_BASE
+    ? await fetch(`${API_BASE}/api/tmdb?${new URLSearchParams({ p: path, ...params }).toString()}`)
+    : await fetch(`${BASE}${path}?${new URLSearchParams(params).toString()}`, {
+        headers: { Authorization: `Bearer ${TOKEN}`, accept: 'application/json' },
+      });
   if (!res.ok) throw new Error(`TMDB ${res.status} on ${path}`);
   return res.json() as Promise<T>;
 }
