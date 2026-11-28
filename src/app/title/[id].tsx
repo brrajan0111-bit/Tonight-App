@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Poster, SectionLabel, useToast } from '../../components/ui';
+import { watchTarget } from '../../lib/deeplinks';
 import { runPick } from '../../lib/pick';
 import { useStore } from '../../lib/store';
 import { formatLength, reason } from '../../lib/taste';
@@ -33,8 +34,13 @@ export default function TitleScreen() {
   const rated = s.ratings[t.id];
 
   const openService = (name: string) => {
-    if (t.watchLink) Linking.openURL(t.watchLink).catch(() => toast(`Open ${name} and search for ${t.title}.`));
-    else toast(`Open ${name} and search for ${t.title}.`);
+    const target = watchTarget(name, t.title, t.watchLink);
+    if (!target) {
+      toast(`Open ${name} and search for ${t.title}.`);
+      return;
+    }
+    toast(`Opening ${name}…`);
+    Linking.openURL(target.url).catch(() => toast(`Couldn't open ${name}. Open it and search for ${t.title}.`));
   };
 
   const rate = (r: Rating, label: string) => {
@@ -94,20 +100,24 @@ export default function TitleScreen() {
       </View>
 
       <View style={{ padding: 16, gap: 14 }}>
-        {isPick && (
+        {(isPick || t.stream.length > 0) && (
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button style={{ flex: 1 }} label={myApp ? `Watch now on ${myApp}` : 'Where to watch'} onPress={() => openService(myApp ?? 'your app')} />
-            <Button
-              ghost
-              label="Another"
-              onPress={() =>
-                runPick(
-                  { titles: s.titles, weights: s.weights, profile: s.profile, ratings: s.ratings, hidden: s.hidden, usePick: s.usePick, toast },
-                  { max: q.max ?? 'any', mood: q.mood ?? 'any', ex: q.ex ?? '' },
-                  true,
-                )
-              }
-            />
+            {t.stream.length > 0 && (
+              <Button style={{ flex: 1 }} label={`Watch now on ${myApp ?? t.stream[0]}`} onPress={() => openService(myApp ?? t.stream[0])} />
+            )}
+            {isPick && (
+              <Button
+                ghost
+                label="Another"
+                onPress={() =>
+                  runPick(
+                    { titles: s.titles, weights: s.weights, profile: s.profile, ratings: s.ratings, hidden: s.hidden, usePick: s.usePick, toast },
+                    { max: q.max ?? 'any', mood: q.mood ?? 'any', ex: q.ex ?? '' },
+                    true,
+                  )
+                }
+              />
+            )}
           </View>
         )}
         <View style={{ alignSelf: 'flex-start', backgroundColor: c.accentSoft, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 }}>
