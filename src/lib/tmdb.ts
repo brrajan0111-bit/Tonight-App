@@ -82,7 +82,9 @@ interface Details {
   'watch/providers'?: Providers;
 }
 
-const names = (list?: { provider_name: string }[]) => [...new Set((list ?? []).map((p) => normalizeProvider(p.provider_name)))];
+/** Provider names, without add-on channels sold inside another app (e.g. "X Amazon Channel"). */
+const names = (list?: { provider_name: string }[]) =>
+  [...new Set((list ?? []).filter((p) => !/ (amazon|apple tv) channel$/i.test(p.provider_name)).map((p) => normalizeProvider(p.provider_name)))];
 
 async function toTitle(kind: Kind, item: DiscoverItem, region: string): Promise<Title> {
   const d = await get<Details>(`/${kind === 'movie' ? 'movie' : 'tv'}/${item.id}`, {
@@ -113,25 +115,27 @@ async function toTitle(kind: Kind, item: DiscoverItem, region: string): Promise<
   };
 }
 
-/** Popular titles in the user's languages and country, with where to watch. */
-export async function loadCatalog(profile: Profile, perKind = 20): Promise<Title[]> {
+/** Popular titles in each of the user's languages, with where to watch. */
+export async function loadCatalog(profile: Profile, perKind = 24): Promise<Title[]> {
   const region = countryByName(profile.country).code;
-  const langs = profile.languages.map((l) => LANG_CODES[l]).filter(Boolean).join('|');
-  const params = {
-    watch_region: region,
-    with_watch_monetization_types: 'flatrate|rent|buy',
-    with_original_language: langs,
-    sort_by: 'popularity.desc',
-    'vote_count.gte': '200',
-  };
-  const [movies, shows] = await Promise.all([
-    get<{ results: DiscoverItem[] }>('/discover/movie', params),
-    get<{ results: DiscoverItem[] }>('/discover/tv', params),
-  ]);
-  const items: [Kind, DiscoverItem][] = [
-    ...movies.results.slice(0, perKind).map((m) => ['movie', m] as [Kind, DiscoverItem]),
-    ...shows.results.slice(0, perKind).map((s) => ['series', s] as [Kind, DiscoverItem]),
-  ];
-  const settled = await Promise.allSettled(items.map(([k, i]) => toTitle(k, i, region)));
+  const codes = profile.languages.map((l) => LANG_CODES[l]).filter(Boolean).slice(0, 4);
+  const langs = codes.length ? codes : ['en'];
+  // Ask per language so a smaller language (say Hindi) is not crowded out by English.
+  const each = Math.max(4, Math.ceil(perKind / langs.length));
+  const lists = await Promise.all(
+    langs.flatMap((lang) =>
+      (['movie', 'series'] as Kind[]).map(async (kind) => {
+        const r = await get<{ results: DiscoverItem[] }>(`/discover/${kind === 'movie' ? 'movie' : 'tv'}`, {
+          watch_region: region,
+          with_watch_monetization_types: 'flatrate|rent|buy',
+          with_original_language: lang,
+          sort_by: 'popularity.desc',
+          'vote_count.gte': '100',
+        });
+        return r.results.slice(0, each).map((i) => [kind, i] as [Kind, DiscoverItem]);
+      }),
+    ),
+  );
+  const settled = await Promise.allSettled(lists.flat().map(([k, i]) => toTitle(k, i, region)));
   return settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
 }

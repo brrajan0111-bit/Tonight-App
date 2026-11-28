@@ -40,6 +40,8 @@ Without a key the app uses a built-in sample catalogue of 34 titles. To switch t
 
 3. Restart `npx expo start`.
 
+Note that an `EXPO_PUBLIC_` value is built into the app, so anyone with the app could read it. That's fine for testing; before public launch the TMDB calls move behind our own server (Step 3).
+
 TMDB's free tier is for non-commercial use. A commercial licence is needed before public launch, and the app must show the TMDB and JustWatch credits (already on the About screen).
 
 ## For developers
