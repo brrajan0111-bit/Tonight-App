@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.tonightapp.app"
@@ -35,7 +35,9 @@
           "resizeMode": "contain",
           "backgroundColor": "#0f1118"
         }
-      ]
+      ],
+      "expo-image",
+      "expo-font"
     ],
     "scheme": "tonight",
     "owner": "brrajan0111s-team",

@@ -4,7 +4,7 @@
  * token never ships inside the app. Only the read-only paths the app needs
  * are allowed.
  */
-const ALLOWED = /^\/(discover\/(movie|tv)|movie\/\d+|tv\/\d+)$/;
+const ALLOWED = /^\/(discover\/(movie|tv)|(movie|tv)\/\d+(\/recommendations)?|search\/multi)$/;
 
 export async function GET(request: Request): Promise<Response> {
   const token = process.env.TMDB_TOKEN;

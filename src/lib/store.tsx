@@ -1,159 +1,188 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { buildBrain, pickOne, rank, type Brain, type PickOptions, type Ranked } from './engine';
+import { today } from './format';
 import { SAMPLE_TITLES } from './sampleData';
-import { FREE_PICKS_PER_DAY, nudge, RATING_WEIGHT, seedWeights, SKIP_WEIGHT, today } from './taste';
-import { hasLiveData, loadCatalog } from './tmdb';
-import type { Profile, Rating, SkipReason, Title, Weights } from './types';
+import {
+  applyRating,
+  applySkip,
+  doneIds,
+  INITIAL,
+  isFull,
+  migrateV1,
+  picksLeft,
+  remember,
+  toggleSaved,
+  toSignals,
+  type SavedState,
+} from './state';
+import { hasLiveData, loadPool, loadTitle, type DetailCache } from './tmdb';
+import type { Profile, Rating, SkipReason, Title } from './types';
 
-const KEY = 'tonight/state/v1';
-
-export interface SavedState {
-  onboarded: boolean;
-  profile: Profile;
-  weights: Weights;
-  ratings: Record<string, Rating>;
-  hidden: string[];
-  watchlist: string[];
-  premium: boolean;
-  picks: { day: string; used: number };
-}
-
-export const DEFAULT_PROFILE: Profile = {
-  country: 'India',
-  services: [],
-  languages: [],
-  subtitlesOk: true,
-  genres: [],
-  avoid: [],
-  moods: [],
-  shortOnly: false,
-};
-
-const INITIAL: SavedState = {
-  onboarded: false,
-  profile: DEFAULT_PROFILE,
-  weights: { genre: {}, language: {}, mood: {} },
-  ratings: {},
-  hidden: [],
-  watchlist: [],
-  premium: false,
-  picks: { day: today(), used: 0 },
-};
+const KEY = 'tonight/state/v2';
+const KEY_V1 = 'tonight/state/v1';
+const POOL_KEY = 'tonight/pool/v2';
+const DAY = 864e5;
 
 interface Store extends SavedState {
   ready: boolean;
-  titles: Title[];
   live: boolean;
-  byId: (id: string) => Title | undefined;
+  /** Looking for titles. The old ones stay on screen meanwhile. */
+  loading: boolean;
+  failed: boolean;
+  retry: () => void;
+  brain: Brain;
+  ranked: Ranked[];
   loved: Title[];
-  finishOnboarding: (profile: Profile, ratings: Record<string, Rating>) => void;
+  byId: (id: string) => Title | undefined;
+  finishOnboarding: (profile: Profile, loved: Title[]) => void;
   updateProfile: (patch: Partial<Profile>) => void;
+  /** Keeps a title found outside the feed, for example in search. */
+  keep: (t: Title) => void;
   rate: (t: Title, r: Rating) => void;
-  like: (t: Title) => void;
   skip: (t: Title, why: SkipReason) => void;
   toggleWatchlist: (t: Title) => void;
   picksLeft: number;
-  usePick: () => boolean;
+  /** Finds one title and uses up a pick. "limit" means no free picks are left. */
+  pick: (o: PickOptions) => Title | 'none' | 'limit';
   setPremium: (on: boolean) => void;
   resetAll: () => void;
 }
 
 const Ctx = createContext<Store | null>(null);
 
+interface SavedPool {
+  key: string;
+  at: number;
+  titles: Title[];
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const live = hasLiveData();
   const [s, setS] = useState<SavedState>(INITIAL);
   const [ready, setReady] = useState(false);
-  const [liveTitles, setLiveTitles] = useState<Title[] | null>(null);
-  const loaded = useRef(false);
+  const [pool, setPool] = useState<SavedPool | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [extra, setExtra] = useState<Record<string, Title>>({});
+  const cache = useRef<DetailCache>(new Map());
+  const latest = useRef(s);
+  latest.current = s;
 
   useEffect(() => {
-    AsyncStorage.getItem(KEY)
-      .then((raw) => {
+    (async () => {
+      try {
+        const [[, raw], [, v1], [, saved]] = await AsyncStorage.multiGet([KEY, KEY_V1, POOL_KEY]);
         if (raw) setS({ ...INITIAL, ...(JSON.parse(raw) as SavedState) });
-      })
-      .catch(() => {})
-      .finally(() => {
-        loaded.current = true;
-        setReady(true);
-      });
-  }, []);
+        else if (v1) setS(migrateV1(JSON.parse(v1) as Partial<SavedState>));
+        if (saved && live) setPool(JSON.parse(saved) as SavedPool);
+      } catch {
+        // Unreadable storage: start fresh rather than crash.
+      }
+      setReady(true);
+    })();
+  }, [live]);
 
   useEffect(() => {
-    if (loaded.current) AsyncStorage.setItem(KEY, JSON.stringify(s)).catch(() => {});
-  }, [s]);
+    if (ready) AsyncStorage.setItem(KEY, JSON.stringify(s)).catch(() => {});
+  }, [s, ready]);
 
-  const profileKey = `${s.profile.country}|${s.profile.languages.join(',')}`;
+  const signals = useMemo(() => toSignals(s), [s.ratings, s.watchlist, s.known]);
+  const { country, languages, subtitlesOk } = s.profile;
+  const seeds = signals.filter((x) => x.y === 1).slice(0, 14).map((x) => x.t.id);
+  const poolKey = [country, languages.join(), subtitlesOk, seeds.join()].join('|');
+
+  // Look for new titles when the favourites or the basics change.
   useEffect(() => {
-    if (!hasLiveData() || !s.onboarded) return;
+    if (!live || !ready || !s.onboarded) return;
+    if (pool?.key === poolKey && Date.now() - pool.at < DAY && attempt === 0) {
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
-    loadCatalog(s.profile)
-      .then((t) => !cancelled && t.length > 0 && setLiveTitles(t))
-      .catch(() => {});
+    setLoading(true);
+    setFailed(false);
+    const timer = setTimeout(
+      async () => {
+        try {
+          const now = latest.current;
+          // Quiz taps and old ratings only have a name and poster. Fill in the rest.
+          const bare = [...Object.keys(now.ratings), ...now.watchlist].filter((id) => !now.known[id] || !isFull(now.known[id]));
+          const full = (await Promise.all(bare.map((id) => loadTitle(id, country).catch(() => null)))).filter((t): t is Title => !!t);
+          if (cancelled) return;
+          if (full.length) setS((p) => ({ ...p, known: full.reduce(remember, p.known) }));
+          const titles = await loadPool({ profile: now.profile, seeds, skip: doneIds(now), cache: cache.current });
+          if (cancelled) return;
+          if (!titles.length) throw new Error('No titles');
+          const next = { key: poolKey, at: Date.now(), titles };
+          setPool(next);
+          setAttempt(0);
+          AsyncStorage.setItem(POOL_KEY, JSON.stringify(next)).catch(() => {});
+        } catch {
+          if (!cancelled) setFailed(true);
+        }
+        if (!cancelled) setLoading(false);
+      },
+      // Wait for a pause in swiping before asking for more.
+      pool ? 2500 : 0,
+    );
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-    // Reload only when country or languages change.
+    // The key covers the seeds and the profile.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profileKey, s.onboarded]);
+  }, [poolKey, ready, live, s.onboarded, attempt]);
 
-  const titles = liveTitles ?? SAMPLE_TITLES;
-  const byId = useCallback(
-    (id: string) => titles.find((t) => t.id === id) ?? SAMPLE_TITLES.find((t) => t.id === id),
-    [titles],
-  );
+  const titles = useMemo(() => (live ? pool?.titles ?? [] : SAMPLE_TITLES), [live, pool]);
+  const index = useMemo(() => new Map([...Object.values(extra), ...Object.values(s.known), ...titles].map((t) => [t.id, t])), [titles, s.known, extra, live]);
+  const byId = useCallback((id: string) => index.get(id), [index]);
+  const keep = useCallback((t: Title) => setExtra((e) => ({ ...e, [t.id]: t })), []);
+
+  const brain = useMemo(() => buildBrain(titles, signals, s.profile), [titles, signals, s.profile]);
+  const ranked = useMemo(() => rank(titles, brain, s.profile, doneIds(s)), [titles, brain, s.profile, s.ratings, s.hidden, s.snoozed]);
 
   const store = useMemo<Store>(() => {
-    const day = today();
-    const used = s.picks.day === day ? s.picks.used : 0;
-    const loved = Object.entries(s.ratings)
-      .filter(([, r]) => r >= 1)
-      .map(([id]) => byId(id))
-      .filter((t): t is Title => !!t);
+    const left = picksLeft(s);
     return {
       ...s,
       ready,
-      titles,
-      live: liveTitles !== null,
+      live,
+      loading,
+      failed,
+      retry: () => setAttempt((a) => a + 1),
+      brain,
+      ranked,
+      loved: signals.filter((x) => x.y === 1 && s.ratings[x.t.id] !== undefined).map((x) => x.t),
       byId,
-      loved,
-      finishOnboarding: (profile, ratings) =>
-        setS((p) => {
-          let w = seedWeights(profile);
-          for (const [id, r] of Object.entries(ratings)) {
-            const t = byId(id);
-            if (t && r !== 0) w = nudge(w, t, RATING_WEIGHT[r]);
-          }
-          return { ...p, onboarded: true, profile, weights: w, ratings: { ...p.ratings, ...ratings } };
-        }),
+      finishOnboarding: (profile, loved) =>
+        setS((p) => loved.reduce<SavedState>((acc, t) => (acc.ratings[t.id] === 3 ? acc : applyRating(acc, t, 3)), { ...p, onboarded: true, profile })),
       updateProfile: (patch) => setS((p) => ({ ...p, profile: { ...p.profile, ...patch } })),
-      rate: (t, r) =>
-        setS((p) => {
-          const before = RATING_WEIGHT[p.ratings[t.id] ?? 0];
-          return { ...p, ratings: { ...p.ratings, [t.id]: r }, weights: nudge(p.weights, t, RATING_WEIGHT[r] - before) };
-        }),
-      like: (t) => setS((p) => ({ ...p, ratings: { ...p.ratings, [t.id]: 1 }, weights: nudge(p.weights, t, 1.5) })),
-      skip: (t, why) =>
-        setS((p) => ({
-          ...p,
-          ratings: why === 'seen' ? { ...p.ratings, [t.id]: 0 } : p.ratings,
-          hidden: why === 'seen' ? p.hidden : [...p.hidden, t.id],
-          weights: SKIP_WEIGHT[why] ? nudge(p.weights, t, SKIP_WEIGHT[why]) : p.weights,
-        })),
-      toggleWatchlist: (t) =>
-        setS((p) => ({
-          ...p,
-          watchlist: p.watchlist.includes(t.id) ? p.watchlist.filter((x) => x !== t.id) : [t.id, ...p.watchlist],
-        })),
-      picksLeft: s.premium ? Infinity : Math.max(0, FREE_PICKS_PER_DAY - used),
-      usePick: () => {
-        if (!s.premium && used >= FREE_PICKS_PER_DAY) return false;
-        setS((p) => ({ ...p, picks: { day, used: used + 1 } }));
-        return true;
+      keep,
+      rate: (t, r) => {
+        const guess = brain.predict(t).p;
+        setS((p) => applyRating(p, t, r, guess));
+      },
+      skip: (t, why) => setS((p) => applySkip(p, t, why)),
+      toggleWatchlist: (t) => setS((p) => toggleSaved(p, t)),
+      picksLeft: left,
+      pick: (o) => {
+        const best = pickOne(ranked, s.profile, o);
+        if (!best) return 'none';
+        if (left <= 0) return 'limit';
+        const day = today();
+        setS((p) => ({ ...p, picks: { day, used: (p.picks.day === day ? p.picks.used : 0) + 1 } }));
+        return best.t;
       },
       setPremium: (on) => setS((p) => ({ ...p, premium: on })),
-      resetAll: () => setS(INITIAL),
+      resetAll: () => {
+        setPool(null);
+        AsyncStorage.multiRemove([POOL_KEY, KEY_V1]).catch(() => {});
+        setS(INITIAL);
+      },
     };
-  }, [s, ready, titles, liveTitles, byId]);
+  }, [s, ready, live, loading, failed, brain, ranked, signals, byId, keep]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

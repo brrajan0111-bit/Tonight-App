@@ -1,199 +1,232 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button, Chip, Poster, SectionLabel, useToast } from '../components/ui';
+import { Button, Chip, Heading, Poster } from '../components/ui';
 import { COUNTRIES, countryByName } from '../lib/countries';
-import { RATE_IDS } from '../lib/sampleData';
-import { DEFAULT_PROFILE, useStore } from '../lib/store';
-import { formatLength } from '../lib/taste';
-import { useColors } from '../lib/theme';
-import { GENRES, LANGUAGES, MOODS, type Profile, type Rating } from '../lib/types';
+import { SAMPLE_TITLES } from '../lib/sampleData';
+import { DEFAULT_PROFILE, MIN_LOVED } from '../lib/state';
+import { useStore } from '../lib/store';
+import { radius, useColors } from '../lib/theme';
+import { loadLike, loadStarters } from '../lib/tmdb';
+import { GENRES, LANGUAGES, type Profile, type Title } from '../lib/types';
+import { useTitleSearch } from '../lib/useTitleSearch';
 
-const STEPS = 6;
+const LAST = 3;
 const toggle = (arr: string[], v: string) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
 export default function Onboarding() {
   const c = useColors();
   const s = useStore();
-  const toast = useToast();
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(s.onboarded ? 1 : 0);
   const [p, setP] = useState<Profile>({
     ...DEFAULT_PROFILE,
     ...s.profile,
-    services: s.profile.services.length ? s.profile.services : ['Netflix', 'Prime Video'],
     languages: s.profile.languages.length ? s.profile.languages : ['Hindi', 'English'],
   });
-  const [ratings, setRatings] = useState<Record<string, Rating>>({});
-  const [rateIdx, setRateIdx] = useState(0);
+  const [loved, setLoved] = useState<Title[]>(() => s.loved.filter((t) => s.ratings[t.id] === 3));
   const set = (patch: Partial<Profile>) => setP((x) => ({ ...x, ...patch }));
+  const missing = Math.max(0, MIN_LOVED - loved.length);
+  const canNext = step === 2 ? p.languages.length > 0 : step === 3 ? missing === 0 : true;
 
-  const finish = (r = ratings) => {
-    s.finishOnboarding(p, r);
+  const next = () => {
+    if (step < LAST) return setStep(step + 1);
+    s.finishOnboarding(p, loved);
     router.replace('/');
-    toast('Your feed is ready.');
   };
-
-  const canNext = step === 3 ? p.languages.length > 0 : step === 4 ? p.genres.length >= 3 : true;
-  const services = countryByName(p.country).services;
-
-  let body: React.ReactNode = null;
-  if (step === 0) {
-    body = (
-      <View style={{ gap: 14, paddingTop: 48 }}>
-        <Text style={{ color: c.accent, fontSize: 28, fontWeight: '800' }}>Tonight.</Text>
-        <Text style={{ color: c.text, fontSize: 30, fontWeight: '700', lineHeight: 34 }}>What should you watch tonight?</Text>
-        <Text style={{ color: c.muted, fontSize: 15 }}>
-          Answer 6 quick questions. We'll find movies and series you'll like and show where to stream them in your country.
-        </Text>
-        <Text style={{ color: c.muted, fontSize: 13 }}>Takes about 2 minutes. You can change any answer later.</Text>
-        <Button ghost label="Import ratings from Letterboxd, IMDb or Trakt" onPress={() => toast('Import is coming in the next update.')} />
-      </View>
-    );
-  } else if (step === 1) {
-    body = (
-      <Q n={1} label="Country" title="Where do you watch from?" sub="Streaming catalogues differ by country.">
-        <Wrap>
-          {COUNTRIES.map((k) => (
-            <Chip key={k.code} label={k.name} on={p.country === k.name} onPress={() => set({ country: k.name, services: p.services.filter((x) => k.services.includes(x)) })} />
-          ))}
-        </Wrap>
-      </Q>
-    );
-  } else if (step === 2) {
-    body = (
-      <Q n={2} label="Your services" title="Which apps do you pay for?" sub="We'll put titles on these first.">
-        <Wrap>
-          {services.map((x) => (
-            <Chip key={x} label={x} on={p.services.includes(x)} onPress={() => set({ services: toggle(p.services, x) })} />
-          ))}
-        </Wrap>
-      </Q>
-    );
-  } else if (step === 3) {
-    body = (
-      <Q n={3} label="Languages" title="Which languages do you watch in?">
-        <Wrap>
-          {LANGUAGES.map((x) => (
-            <Chip key={x} label={x} on={p.languages.includes(x)} onPress={() => set({ languages: toggle(p.languages, x) })} />
-          ))}
-        </Wrap>
-        <View style={{ alignSelf: 'flex-start' }}>
-          <Chip label="Subtitles are fine" on={p.subtitlesOk} onPress={() => set({ subtitlesOk: !p.subtitlesOk })} />
-        </View>
-      </Q>
-    );
-  } else if (step === 4) {
-    body = (
-      <Q n={4} label="Genres" title="Pick 3 or more genres you love">
-        <Wrap>
-          {GENRES.map((x) => (
-            <Chip key={x} label={x} on={p.genres.includes(x)} onPress={() => set({ genres: toggle(p.genres, x), avoid: p.avoid.filter((a) => a !== x) })} />
-          ))}
-        </Wrap>
-        <Text style={{ color: c.muted, fontSize: 13, marginTop: 8 }}>Never show me (optional)</Text>
-        <Wrap>
-          {GENRES.filter((g) => !p.genres.includes(g)).map((x) => (
-            <Chip key={x} small label={x} on={p.avoid.includes(x)} onPress={() => set({ avoid: toggle(p.avoid, x) })} />
-          ))}
-        </Wrap>
-      </Q>
-    );
-  } else if (step === 5) {
-    body = (
-      <Q n={5} label="Mood" title="What are you usually in the mood for?">
-        <Wrap>
-          {MOODS.map((x) => (
-            <Chip key={x} label={x} on={p.moods.includes(x)} onPress={() => set({ moods: toggle(p.moods, x) })} />
-          ))}
-        </Wrap>
-        <Text style={{ color: c.muted, fontSize: 13, marginTop: 8 }}>Movie length</Text>
-        <Wrap>
-          <Chip label="Under 2 hours" on={p.shortOnly} onPress={() => set({ shortOnly: true })} />
-          <Chip label="Any length" on={!p.shortOnly} onPress={() => set({ shortOnly: false })} />
-        </Wrap>
-      </Q>
-    );
-  } else {
-    const t = s.byId(RATE_IDS[rateIdx]);
-    const rate = (r: Rating) => {
-      const next = t ? { ...ratings, [t.id]: r } : ratings;
-      setRatings(next);
-      if (rateIdx < RATE_IDS.length - 1) setRateIdx(rateIdx + 1);
-      else finish(next);
-    };
-    body = (
-      <Q n={6} label="Rate some titles" title="Seen these?" sub={`${rateIdx + 1} of ${RATE_IDS.length}. This teaches us the most.`}>
-        {t && (
-          <View style={{ alignItems: 'center', gap: 12 }}>
-            <Poster t={t} width={170} />
-            <Text style={{ color: c.text, fontSize: 18, fontWeight: '700', textAlign: 'center' }}>{t.title}</Text>
-            <Text style={{ color: c.muted, fontSize: 13 }}>
-              {t.kind === 'series' ? 'Series · ' : ''}
-              {t.genres.join(', ')} · {formatLength(t)}
-            </Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, width: '100%' }}>
-              {(
-                [
-                  [3, 'Loved it'],
-                  [1, 'Liked it'],
-                  [-2, 'Not for me'],
-                  [0, "Haven't seen"],
-                ] as [Rating, string][]
-              ).map(([r, l]) => (
-                <Pressable
-                  key={l}
-                  onPress={() => rate(r)}
-                  accessibilityRole="button"
-                  style={{ flexBasis: '48%', flexGrow: 1, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, borderRadius: 12, padding: 13, alignItems: 'center' }}
-                >
-                  <Text style={{ color: c.text, fontWeight: '600' }}>{l}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        )}
-      </Q>
-    );
-  }
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
-        {step > 0 && (
-          <View style={{ flexDirection: 'row', gap: 4, marginBottom: 20 }}>
-            {Array.from({ length: STEPS }, (_, i) => (
-              <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i < step ? c.accent : c.line }} />
+      {step > 0 && (
+        <View style={{ flexDirection: 'row', gap: 5, paddingHorizontal: 16, paddingTop: 10 }} accessibilityLabel={`Step ${step} of ${LAST}`}>
+          {[1, 2, 3].map((i) => (
+            <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= step ? c.accent : c.surface2 }} />
+          ))}
+        </View>
+      )}
+      {step === 0 && <Welcome />}
+      {step === 1 && (
+        <Page title="Which apps do you have?" sub="We'll put titles you can already watch first.">
+          <Wrap>
+            {countryByName(p.country).services.map((x) => (
+              <Chip key={x} label={x} on={p.services.includes(x)} onPress={() => set({ services: toggle(p.services, x) })} />
             ))}
-          </View>
-        )}
-        {body}
-      </ScrollView>
-      <View style={{ flexDirection: 'row', gap: 8, padding: 16, borderTopWidth: 1, borderTopColor: c.line }}>
-        {step > 0 && <Button ghost label="Back" onPress={() => setStep(step - 1)} />}
+          </Wrap>
+          <Label>You're watching from</Label>
+          <Wrap>
+            {COUNTRIES.map((k) => (
+              <Chip key={k.code} small label={k.name} on={p.country === k.name} onPress={() => set({ country: k.name, services: p.services.filter((x) => k.services.includes(x)) })} />
+            ))}
+          </Wrap>
+        </Page>
+      )}
+      {step === 2 && (
+        <Page title="What do you watch in?" sub="Pick every language you enjoy.">
+          <Wrap>
+            {LANGUAGES.map((x) => (
+              <Chip key={x} label={x} on={p.languages.includes(x)} onPress={() => set({ languages: toggle(p.languages, x) })} />
+            ))}
+          </Wrap>
+          <Label>Other languages with subtitles</Label>
+          <Wrap>
+            <Chip small label="Sure" on={p.subtitlesOk} onPress={() => set({ subtitlesOk: true })} />
+            <Chip small label="No thanks" on={!p.subtitlesOk} onPress={() => set({ subtitlesOk: false })} />
+          </Wrap>
+          <Label>Never show me (optional)</Label>
+          <Wrap>
+            {GENRES.map((x) => (
+              <Chip key={x} small label={x} on={p.avoid.includes(x)} onPress={() => set({ avoid: toggle(p.avoid, x) })} />
+            ))}
+          </Wrap>
+        </Page>
+      )}
+      {step === 3 && <Favourites profile={p} loved={loved} setLoved={setLoved} live={s.live} />}
+      <View style={{ flexDirection: 'row', gap: 10, padding: 16, borderTopWidth: step === 3 ? 1 : 0, borderTopColor: c.line }}>
+        {step > 0 && <Button ghost label="Back" onPress={() => (step === 1 && s.onboarded ? router.back() : setStep(step - 1))} />}
         <Button
           style={{ flex: 1 }}
-          label={step === 0 ? 'Get started' : step === 6 ? 'Skip the rest' : 'Next'}
+          label={step === 0 ? 'Get started' : step < LAST ? 'Next' : missing ? `Pick ${missing} more` : `Find my matches (${loved.length})`}
           disabled={!canNext}
-          onPress={() => (step === 6 ? finish() : setStep(step + 1))}
+          onPress={next}
         />
       </View>
     </SafeAreaView>
   );
 }
 
-function Q({ n, label, title, sub, children }: { n: number; label: string; title: string; sub?: string; children: React.ReactNode }) {
+function Welcome() {
   const c = useColors();
+  const { width } = useWindowDimensions();
+  const w = (Math.min(width, 560) - 16 * 2 - 10 * 2) / 3;
+  const wall = SAMPLE_TITLES.filter((t) => ['3 Idiots', 'Interstellar', 'Panchayat', 'RRR', 'Parasite', 'Andhadhun'].includes(t.title));
   return (
-    <View style={{ gap: 12 }}>
-      <SectionLabel>
-        {n} of {STEPS} · {label}
-      </SectionLabel>
-      <Text style={{ color: c.text, fontSize: 24, fontWeight: '700' }}>{title}</Text>
-      {sub && <Text style={{ color: c.muted, fontSize: 15 }}>{sub}</Text>}
-      {children}
-    </View>
+    <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', padding: 16, gap: 14 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+        {wall.map((t) => (
+          <Poster key={t.id} t={t} width={w} />
+        ))}
+      </View>
+      <Heading size={38}>
+        Know what to watch tonight<Text style={{ color: c.accent }}>.</Text>
+      </Heading>
+      <Text style={{ color: c.muted, fontSize: 17, lineHeight: 25 }}>Tell us a few titles you love. We'll work out why you love them, find more, and show which app has them.</Text>
+    </ScrollView>
   );
 }
 
-const Wrap = ({ children }: { children: React.ReactNode }) => <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{children}</View>;
+/** A wall of posters that reshapes itself around whatever you tap. */
+function Favourites({ profile, loved, setLoved, live }: { profile: Profile; loved: Title[]; setLoved: (f: (x: Title[]) => Title[]) => void; live: boolean }) {
+  const c = useColors();
+  const { width } = useWindowDimensions();
+  const [wall, setWall] = useState<Title[]>(live ? [] : SAMPLE_TITLES);
+  const [busy, setBusy] = useState(live);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [q, setQ] = useState('');
+  const found = useTitleSearch(q, live);
+  const expanded = useRef(new Set<string>());
+  const picked = useMemo(() => new Set(loved.map((t) => t.id)), [loved]);
+
+  useEffect(() => {
+    if (!live) return;
+    let cancelled = false;
+    setBusy(true);
+    setFailed(false);
+    loadStarters(profile)
+      .then((t) => {
+        if (cancelled) return;
+        setWall([...loved, ...t.filter((x) => !picked.has(x.id))]);
+        setFailed(t.length === 0);
+      })
+      .catch(() => !cancelled && setFailed(true))
+      .finally(() => !cancelled && setBusy(false));
+    return () => {
+      cancelled = true;
+    };
+    // Loaded once each time this step opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt]);
+
+  const tap = (t: Title) => {
+    const on = picked.has(t.id);
+    setLoved((x) => (on ? x.filter((y) => y.id !== t.id) : [...x, t]));
+    if (on) return;
+    if (q) {
+      setQ('');
+      setWall((w) => [t, ...w.filter((x) => x.id !== t.id)]);
+    }
+    if (!live || expanded.current.has(t.id)) return;
+    expanded.current.add(t.id);
+    // Slip a few similar titles in right after the one just tapped.
+    loadLike(t)
+      .then((more) =>
+        setWall((w) => {
+          const have = new Set(w.map((x) => x.id));
+          const fresh = more.filter((x) => !have.has(x.id)).slice(0, 3);
+          const at = w.findIndex((x) => x.id === t.id) + 1;
+          return [...w.slice(0, at), ...fresh, ...w.slice(at)];
+        }),
+      )
+      .catch(() => {});
+  };
+
+  const cols = Math.max(3, Math.floor(width / 150));
+  const w = (width - 32 - (cols - 1) * 10) / cols;
+  const shown = q.trim().length >= 2 ? found.items : wall;
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingTop: 24, gap: 14 }}>
+      <Heading size={30}>Tap everything you love</Heading>
+      <Text style={{ color: c.muted, fontSize: 16, lineHeight: 23 }}>At least 3. Five or more gives much better matches.</Text>
+      <TextInput
+        value={q}
+        onChangeText={setQ}
+        placeholder="Can't see it? Search"
+        placeholderTextColor={c.muted}
+        accessibilityLabel="Search for a title you love"
+        autoCorrect={false}
+        style={{ color: c.text, backgroundColor: c.surface2, borderRadius: radius.button, paddingHorizontal: 16, height: 48, fontSize: 16 }}
+      />
+      {(busy || found.busy) && <ActivityIndicator color={c.accent} style={{ marginVertical: 30 }} />}
+      {(failed || found.failed) && (
+        <View style={{ gap: 12, paddingVertical: 20 }}>
+          <Text style={{ color: c.text, fontSize: 15 }}>We couldn't load titles. Check your internet connection.</Text>
+          {failed && <Button ghost label="Try again" onPress={() => setAttempt(attempt + 1)} />}
+        </View>
+      )}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        {shown.map((t) => {
+          const on = picked.has(t.id);
+          return (
+            <Pressable key={t.id} onPress={() => tap(t)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={t.title}>
+              <Poster t={t} width={w} style={{ borderWidth: 3, borderColor: on ? c.accent : 'transparent' }} />
+              {on && (
+                <View style={{ position: 'absolute', top: 8, right: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="heart" size={17} color={c.accentInk} />
+                </View>
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
+    </ScrollView>
+  );
+}
+
+function Page({ title, sub, children }: { title: string; sub: string; children: ReactNode }) {
+  const c = useColors();
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 24, gap: 14 }}>
+      <Heading size={30}>{title}</Heading>
+      <Text style={{ color: c.muted, fontSize: 16, marginBottom: 6 }}>{sub}</Text>
+      {children}
+    </ScrollView>
+  );
+}
+
+function Label({ children }: { children: string }) {
+  const c = useColors();
+  return <Text style={{ color: c.text, fontSize: 16, fontWeight: '700', marginTop: 18 }}>{children}</Text>;
+}
+
+const Wrap = ({ children }: { children: ReactNode }) => <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>{children}</View>;

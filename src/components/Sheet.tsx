@@ -3,8 +3,8 @@ import { Modal, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../lib/store';
 import { useColors } from '../lib/theme';
-import type { SkipReason, Title } from '../lib/types';
-import { useToast } from './ui';
+import type { Rating, SkipReason, Title } from '../lib/types';
+import { Heading, useToast } from './ui';
 
 export function BottomSheet({ visible, onClose, children, label }: { visible: boolean; onClose: () => void; children: ReactNode; label: string }) {
   const c = useColors();
@@ -14,7 +14,7 @@ export function BottomSheet({ visible, onClose, children, label }: { visible: bo
       <Pressable style={{ flex: 1, backgroundColor: c.scrim }} onPress={onClose} accessibilityLabel="Close" />
       <View
         accessibilityLabel={label}
-        style={{ backgroundColor: c.surface, borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 16, paddingBottom: 16 + insets.bottom, gap: 8 }}
+        style={{ backgroundColor: c.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 20 + insets.bottom, gap: 10 }}
       >
         {children}
       </View>
@@ -22,47 +22,61 @@ export function BottomSheet({ visible, onClose, children, label }: { visible: bo
   );
 }
 
-const REASONS: { why: SkipReason; title: string; sub: (t: Title) => string }[] = [
-  { why: 'seen', title: 'Already seen it', sub: () => "We'll add it to your history" },
-  { why: 'taste', title: 'Not my kind of title', sub: (t) => `Fewer ${t.genres[0] ?? ''} titles like this` },
-  { why: 'apps', title: 'Not on my apps', sub: () => 'Hide it, no change to your taste' },
-  { why: 'later', title: 'Just not tonight', sub: () => 'Hide it for now' },
+export const RATINGS: [Rating, string][] = [
+  [3, 'Loved it'],
+  [1, 'Liked it'],
+  [-2, 'Not for me'],
 ];
 
-const DONE: Record<SkipReason, (t: Title) => string> = {
-  seen: (t) => `Added ${t.title} to your history.`,
-  taste: (t) => `Got it. Fewer titles like ${t.title}.`,
-  apps: () => 'Hidden. Your taste is unchanged.',
-  later: () => 'Hidden for tonight.',
-};
-
-export function SkipSheet({ title, onClose }: { title: Title | null; onClose: () => void }) {
+export function Choice({ title, sub, onPress }: { title: string; sub?: string; onPress: () => void }) {
   const c = useColors();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ backgroundColor: c.surface2, borderRadius: 14, padding: 15, opacity: pressed ? 0.75 : 1 })}>
+      <Text style={{ color: c.text, fontWeight: '600', fontSize: 16 }}>{title}</Text>
+      {sub && <Text style={{ color: c.muted, fontSize: 13.5, marginTop: 2 }}>{sub}</Text>}
+    </Pressable>
+  );
+}
+
+/** "You've seen it. How was it?" */
+export function SeenSheet({ title, onClose, onDone }: { title: Title | null; onClose: () => void; onDone: (r: Rating) => void }) {
+  return (
+    <BottomSheet visible={!!title} onClose={onClose} label="How was it?">
+      <Heading size={21}>How was {title?.title}?</Heading>
+      {RATINGS.map(([r, l]) => (
+        <Choice key={l} title={l} onPress={() => onDone(r)} />
+      ))}
+      <Choice title="Can't remember" onPress={() => onDone(0)} />
+    </BottomSheet>
+  );
+}
+
+const REASONS: { why: SkipReason; title: string; sub: string; done: (t: Title) => string }[] = [
+  { why: 'taste', title: 'Not my kind of thing', sub: "We'll steer away from titles like it", done: (t) => `Got it. Fewer like ${t.title}.` },
+  { why: 'later', title: 'Not tonight', sub: "It can come back tomorrow", done: () => 'Hidden until tomorrow.' },
+  { why: 'apps', title: "I can't watch it", sub: "Hides it. Your taste stays the same", done: () => 'Hidden. Your taste is unchanged.' },
+];
+
+export function SkipSheet({ title, onClose, onSkipped }: { title: Title | null; onClose: () => void; onSkipped?: () => void }) {
   const s = useStore();
   const toast = useToast();
   return (
-    <BottomSheet visible={!!title} onClose={onClose} label="Why skip?">
-      {title && (
-        <>
-          <Text style={{ color: c.text, fontSize: 18, fontWeight: '700' }}>Why skip {title.title}?</Text>
-          <Text style={{ color: c.muted, fontSize: 13, marginBottom: 4 }}>One tap. It helps us pick better.</Text>
-          {REASONS.map((r) => (
-            <Pressable
-              key={r.why}
-              accessibilityRole="button"
-              onPress={() => {
-                s.skip(title, r.why);
-                onClose();
-                toast(DONE[r.why](title));
-              }}
-              style={{ borderWidth: 1, borderColor: c.line, backgroundColor: c.bg, borderRadius: 12, padding: 13 }}
-            >
-              <Text style={{ color: c.text, fontWeight: '500', fontSize: 15 }}>{r.title}</Text>
-              <Text style={{ color: c.muted, fontSize: 12.5 }}>{r.sub(title)}</Text>
-            </Pressable>
-          ))}
-        </>
-      )}
+    <BottomSheet visible={!!title} onClose={onClose} label="Why hide this?">
+      <Heading size={21}>Why hide {title?.title}?</Heading>
+      {REASONS.map((r) => (
+        <Choice
+          key={r.why}
+          title={r.title}
+          sub={r.sub}
+          onPress={() => {
+            if (!title) return;
+            s.skip(title, r.why);
+            toast(r.done(title));
+            onClose();
+            onSkipped?.();
+          }}
+        />
+      ))}
     </BottomSheet>
   );
 }
