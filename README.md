@@ -6,14 +6,28 @@ Built with Expo (React Native) and Expo Router.
 
 ## What's in this version
 
-- **Onboarding quiz:** country, your streaming apps, languages, genres, mood, and 10 quick ratings. Each answer seeds your taste profile.
-- **For You feed:** movies and series ranked by how well they match your taste, with a one-line reason and the services that carry each one. Filters for Movies, Series, On my services, Under 2 hours and language.
-- **Pick one for me:** choose your time and mood and get one title from apps you already pay for. Free users get 3 a day.
-- **Skip with a reason:** already seen, not my kind, not on my apps, or not tonight. Only "not my kind" counts against your taste.
-- **Title page:** plot, cast, rating, and where to stream, rent or buy in your country.
-- **Watchlist, Search and Profile** (your taste, quiz answers, history).
+- **Quick start:** pick your apps and languages, then tap posters of titles you love. The wall reshapes around each tap.
+- **Tonight:** one best match with the reason for it, then rows such as "Because you loved 3 Idiots", "Ready on your apps", "Hidden gems" and "Something different". Filter by movies, series or mood.
+- **Swipe:** right to save, left if it's not for you, or say you've seen it. Every answer trains the predictions.
+- **Pick for me:** choose your time and mood and get one title from apps you already pay for. Free users get 3 a day.
+- **Title page:** match, reasons, trailer, plot, where to stream, rent or buy, and more like it.
+- **Search** covers the whole TMDB catalogue. **My list** sorts what you saved by match and by app.
+- **My taste** shows what the app has learned and how often its guesses were right.
 - **Premium screen and ad slot:** placeholders. Store billing and a real ad network are added before launch.
-- Everything is saved on the phone, so your taste survives restarts.
+- Everything is saved on the phone. Data from the first version carries over.
+
+## How it predicts what you'll like
+
+It all runs on the phone (`src/lib/engine.ts`) and blends:
+
+1. **Viewers alike:** "also liked" links between titles, trusted only when something else backs them up.
+2. **Movie DNA:** themes, director, cast, genre, language and era compared with each favourite. Rare traits count for more.
+3. **Your own model:** a small Bayesian logistic regression trained on every like and dislike. It also knows what it is unsure about, which decides the cards in Swipe.
+4. **Quality and reach**, compared within each language.
+
+`src/lib/tmdb.ts` first finds about 180 titles worth scoring, starting from the user's favourites.
+
+`npm run compare` checks it against the first version on real titles: it hides one favourite of 12 made-up viewers at a time and sees whether each version finds it. On 27 December 2026 the hidden title reached the top 10 in 40 of 72 tries, up from 22. The blend was adjusted using these same viewers, so treat this as a sanity check, not as accuracy for real people.
 
 ## Try it on your phone
 
@@ -49,7 +63,8 @@ TMDB's free tier is for non-commercial use. A commercial licence is needed befor
 | Command | What it does |
 | --- | --- |
 | `npm start` | Start the dev server |
-| `npm test` | Run the recommendation logic tests |
+| `npm test` | Run the prediction and saved-data tests |
+| `npm run compare` | Compare predictions with the first version (needs the TMDB token) |
 | `npm run typecheck` | Type-check the code |
 
-Code layout: screens live in `src/app/` (Expo Router), shared UI in `src/components/`, and the recommendation logic, data and storage in `src/lib/` (`taste.ts` is the scoring, `store.tsx` holds app state, `tmdb.ts` loads live data).
+Code layout: screens live in `src/app/` (Expo Router), shared UI in `src/components/`, and logic in `src/lib/` (`engine.ts` predicts, `rows.ts` lays out the home screen, `state.ts` is what gets saved, `store.tsx` ties them to React, `tmdb.ts` loads live data).

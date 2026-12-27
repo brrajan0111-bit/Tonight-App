@@ -1,95 +1,127 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button, SectionLabel } from '../../components/ui';
+import { openTitle } from '../../components/Rail';
+import { Button, Heading, Poster, type IconName } from '../../components/ui';
 import { useStore } from '../../lib/store';
-import { topGenres } from '../../lib/taste';
 import { radius, useColors } from '../../lib/theme';
+import { tasteSummary } from '../../lib/summary';
+import type { Title } from '../../lib/types';
 
-export default function ProfileScreen() {
+export default function MyTaste() {
   const c = useColors();
   const s = useStore();
-  const genres = topGenres(s.weights);
-  const max = Math.max(1, ...genres.map(([, v]) => Math.abs(v)));
-  const history = Object.entries(s.ratings)
-    .filter(([, r]) => r !== 0)
-    .map(([id, r]) => [s.byId(id), r] as const)
-    .filter(([t]) => !!t);
-  const label = (r: number) => (r >= 3 ? 'Loved' : r >= 1 ? 'Liked' : 'Not for me');
   const p = s.profile;
-
-  const Panel = ({ children }: { children: ReactNode }) => (
-    <View style={{ backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, borderRadius: radius.card, padding: 14, gap: 10 }}>{children}</View>
-  );
-  const Setting = ({ k, v }: { k: string; v: string }) => (
-    <View>
-      <Text style={{ color: c.muted, fontSize: 13 }}>{k}</Text>
-      <Text style={{ color: c.text, fontSize: 14 }}>{v}</Text>
-    </View>
-  );
+  const taste = tasteSummary(s.brain);
+  const rated = Object.entries(s.ratings)
+    .reverse()
+    .filter(([, r]) => r !== 0)
+    .map(([id, r]) => ({ t: s.byId(id), r }))
+    .filter((x): x is { t: Title; r: typeof x.r } => !!x.t);
+  const right = s.guesses.filter((g) => g.right).length;
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: c.bg }}>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-        <Text style={{ color: c.text, fontSize: 24, fontWeight: '700' }}>Your taste</Text>
-        <Text style={{ color: c.muted, fontSize: 13.5 }}>This changes every time you like, skip or rate a title.</Text>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 8, paddingBottom: 32, gap: 26 }}>
+        <View style={{ gap: 4 }}>
+          <Heading size={28}>My taste</Heading>
+          <Text style={{ color: c.muted, fontSize: 15 }}>Learned from {rated.length + s.watchlist.length} titles you rated or saved.</Text>
+        </View>
 
-        <Panel>
-          <SectionLabel>Top genres</SectionLabel>
-          {genres.map(([g, v]) => (
-            <View key={g} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Text style={{ color: c.text, width: 84, fontSize: 13.5 }}>{g}</Text>
-              <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: c.surface2, overflow: 'hidden' }}>
-                <View style={{ width: `${Math.max(4, (Math.max(v, 0) / max) * 100)}%`, height: '100%', backgroundColor: c.accent, borderRadius: 4 }} />
-              </View>
-              <Text style={{ color: c.muted, width: 52, textAlign: 'right', fontVariant: ['tabular-nums'] }}>
-                {v > 0 ? '+' : ''}
-                {v.toFixed(1)}
-              </Text>
-            </View>
-          ))}
-        </Panel>
+        <View style={{ backgroundColor: c.surface, borderRadius: radius.card, padding: 18, gap: 18 }}>
+          <Traits icon="heart" color={c.good} title="You go for" words={taste.themes} />
+          {taste.people.length > 0 && <Traits icon="videocam" color={c.accent} title="People you like" words={taste.people} />}
+          {taste.avoid.length > 0 && <Traits icon="close-circle" color={c.bad} title="You tend to skip" words={taste.avoid} />}
+        </View>
 
-        <Panel>
-          <SectionLabel>Settings from your quiz</SectionLabel>
-          <Setting k="Country" v={p.country} />
-          <Setting k="Services" v={p.services.join(', ') || 'None picked'} />
-          <Setting k="Languages" v={`${p.languages.join(', ')}${p.subtitlesOk ? ' (subtitles OK)' : ''}`} />
-          <Setting k="Mood" v={`${p.moods.join(', ') || 'Any'} · ${p.shortOnly ? 'Under 2 hours' : 'Any length'}`} />
-          <Button ghost label="Change my answers" onPress={() => router.push('/onboarding')} />
-        </Panel>
+        <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+          <Ionicons name="analytics" size={26} color={c.accent} />
+          <Text style={{ color: c.text, fontSize: 15, lineHeight: 21, flex: 1 }}>
+            {s.guesses.length >= 5
+              ? `We guessed right on ${right} of your last ${s.guesses.length} ratings.`
+              : `Rate ${5 - s.guesses.length} more ${s.guesses.length === 4 ? 'title' : 'titles'} and we'll show how often our guesses are right.`}
+          </Text>
+        </View>
 
-        <Panel>
-          <SectionLabel>Tonight Premium</SectionLabel>
+        {rated.length > 0 && (
+          <Section title="Titles you've rated">
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
+              {rated.map(({ t, r }) => (
+                <Pressable key={t.id} onPress={() => openTitle(t)} accessibilityRole="button" accessibilityLabel={`${t.title}, ${r > 0 ? 'liked' : 'not for me'}`} style={{ width: 84, gap: 5 }}>
+                  <Poster t={t} width={84} />
+                  <Text style={{ color: r > 0 ? c.good : c.bad, fontSize: 12, fontWeight: '600' }}>{r === 3 ? 'Loved' : r === 1 ? 'Liked' : 'Not for me'}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </Section>
+        )}
+
+        <Section title="Your setup">
+          <View style={{ gap: 12 }}>
+            <Setting k="Watching from" v={p.country} />
+            <Setting k="Your apps" v={p.services.join(', ') || 'None picked'} />
+            <Setting k="Languages" v={`${p.languages.join(', ')}${p.subtitlesOk ? ', and others with subtitles' : ''}`} />
+            {p.avoid.length > 0 && <Setting k="Never show" v={p.avoid.join(', ')} />}
+          </View>
+          <Button ghost icon="options" label="Change my setup" onPress={() => router.push('/onboarding')} />
+        </Section>
+
+        <Section title="Tonight Premium">
           {s.premium ? (
-            <Text style={{ color: c.text, fontSize: 14 }}>You're on Premium. Ads are off and picks are unlimited.</Text>
+            <Text style={{ color: c.text, fontSize: 15 }}>You're on Premium. No ads and unlimited picks.</Text>
           ) : (
             <>
-              <Text style={{ color: c.text, fontSize: 14 }}>No ads, unlimited picks, alerts for every show and watch-together picks.</Text>
+              <Text style={{ color: c.muted, fontSize: 15 }}>No ads and as many picks as you like.</Text>
               <Button label="See Premium" onPress={() => router.push('/premium')} />
             </>
           )}
-        </Panel>
+        </Section>
 
-        <Panel>
-          <SectionLabel>Watch history</SectionLabel>
-          {history.length === 0 ? (
-            <Text style={{ color: c.muted, fontSize: 14 }}>Nothing rated yet.</Text>
-          ) : (
-            history.map(([t, r]) => (
-              <View key={t!.id} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={{ color: c.text, fontSize: 14, flex: 1 }} numberOfLines={1}>
-                  {t!.title}
-                </Text>
-                <Text style={{ color: c.muted, fontSize: 14 }}>{label(r)}</Text>
-              </View>
-            ))
-          )}
-        </Panel>
-
-        <Button ghost label="About and data credits" onPress={() => router.push('/about')} />
+        <Text onPress={() => router.push('/about')} accessibilityRole="link" style={{ color: c.muted, fontSize: 14, textAlign: 'center', padding: 8 }}>
+          About and data credits
+        </Text>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: 14 }}>
+      <Heading size={19}>{title}</Heading>
+      {children}
+    </View>
+  );
+}
+
+function Setting({ k, v }: { k: string; v: string }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: 'row', gap: 12 }}>
+      <Text style={{ color: c.muted, fontSize: 15, width: 112 }}>{k}</Text>
+      <Text style={{ color: c.text, fontSize: 15, flex: 1 }}>{v}</Text>
+    </View>
+  );
+}
+
+function Traits({ icon, color, title, words }: { icon: IconName; color: string; title: string; words: string[] }) {
+  const c = useColors();
+  return (
+    <View style={{ gap: 10 }}>
+      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+        <Ionicons name={icon} size={17} color={color} />
+        <Text style={{ color: c.text, fontSize: 15, fontWeight: '700' }}>{title}</Text>
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
+        {words.map((w, i) => (
+          <View key={w} style={{ backgroundColor: c.surface2, borderRadius: 9, paddingHorizontal: 11, paddingVertical: 7 }}>
+            <Text style={{ color: c.text, fontSize: i < 3 ? 16 : 14, fontWeight: i < 3 ? '700' : '500' }}>{w}</Text>
+          </View>
+        ))}
+        {words.length === 0 && <Text style={{ color: c.muted, fontSize: 14 }}>Rate a few titles to fill this in.</Text>}
+      </View>
+    </View>
   );
 }

@@ -1,135 +1,175 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PickSheet } from '../../components/PickSheet';
+import { openTitle, Rail, whereText } from '../../components/Rail';
 import { SkipSheet } from '../../components/Sheet';
-import { TitleCard } from '../../components/TitleCard';
-import { Button, Chip, useToast } from '../../components/ui';
-import { runPick } from '../../lib/pick';
+import { Button, Chip, Empty, Heading, Match, RoundButton, useToast } from '../../components/ui';
+import { reasons, type Ranked } from '../../lib/engine';
+import { formatLength } from '../../lib/format';
+import { buildHome, type HomeFilter } from '../../lib/rows';
 import { useStore } from '../../lib/store';
-import { FREE_PICKS_PER_DAY, rankFeed } from '../../lib/taste';
 import { radius, useColors } from '../../lib/theme';
 import { MOODS, type Title } from '../../lib/types';
 
-type Filter = 'all' | 'movies' | 'series' | 'mine' | 'short' | string;
-const AD_EVERY = 10;
-
-export default function ForYou() {
+export default function Tonight() {
   const c = useColors();
   const s = useStore();
-  const toast = useToast();
-  const [filter, setFilter] = useState<Filter>('all');
-  const [max, setMax] = useState('any');
-  const [mood, setMood] = useState('any');
+  const insets = useSafeAreaInsets();
+  const [f, setF] = useState<HomeFilter>({ kind: 'all', mood: null });
+  const [picking, setPicking] = useState(false);
   const [skipping, setSkipping] = useState<Title | null>(null);
-
-  const feed = useMemo(() => {
-    let list = rankFeed(s.titles, s.weights, s.profile, { ratings: s.ratings, hidden: s.hidden });
-    if (filter === 'movies') list = list.filter((t) => t.kind === 'movie');
-    else if (filter === 'series') list = list.filter((t) => t.kind === 'series');
-    else if (filter === 'mine') list = list.filter((t) => t.stream.some((x) => s.profile.services.includes(x)));
-    else if (filter === 'short') list = list.filter((t) => t.runtime <= 120);
-    else if (filter !== 'all') list = list.filter((t) => t.language === filter);
-    return list;
-  }, [s.titles, s.weights, s.profile, s.ratings, s.hidden, filter]);
-
-  const filters: [Filter, string][] = [
-    ['all', 'All'],
-    ['movies', 'Movies'],
-    ['series', 'Series'],
-    ['mine', 'On my services'],
-    ['short', 'Under 2 hours'],
-    ...s.profile.languages.slice(0, 4).map((l) => [l, l] as [Filter, string]),
-  ];
-
-  const header = (
-    <View style={{ gap: 14, marginBottom: 14 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-        <View>
-          <Text style={{ color: c.text, fontSize: 26, fontWeight: '800' }}>
-            Tonight<Text style={{ color: c.accent }}>.</Text>
-          </Text>
-          <Text style={{ color: c.muted, fontSize: 13 }}>For you in {s.profile.country}</Text>
-        </View>
-        {!s.live && (
-          <View style={{ backgroundColor: c.surface2, borderRadius: 99, paddingHorizontal: 8, paddingVertical: 3 }}>
-            <Text style={{ color: c.muted, fontSize: 11, fontWeight: '600' }}>SAMPLE DATA</Text>
-          </View>
-        )}
-      </View>
-
-      <View style={{ backgroundColor: c.accentSoft, borderColor: c.line, borderWidth: 1, borderRadius: radius.card, padding: 14, gap: 10 }}>
-        <View>
-          <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>Can't decide? We'll pick one.</Text>
-          <Text style={{ color: c.muted, fontSize: 13 }}>Only from apps you already pay for.</Text>
-        </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {[
-            ['90', 'Under 90 min'],
-            ['120', 'Under 2 hours'],
-            ['any', 'Any length'],
-          ].map(([k, l]) => (
-            <Chip key={k} small label={l} on={max === k} onPress={() => setMax(k)} />
-          ))}
-        </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {['any', ...MOODS].map((m) => (
-            <Chip key={m} small label={m === 'any' ? 'Any mood' : m} on={mood === m} onPress={() => setMood(m)} />
-          ))}
-        </View>
-        <Button
-          label="Pick one for me"
-          onPress={() =>
-            runPick(
-              { titles: s.titles, weights: s.weights, profile: s.profile, ratings: s.ratings, hidden: s.hidden, usePick: s.usePick, toast },
-              { max, mood, ex: '' },
-            )
-          }
-        />
-        <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>
-          {s.premium ? 'Premium: unlimited picks' : `${s.picksLeft} of ${FREE_PICKS_PER_DAY} free picks left today`}
-        </Text>
-      </View>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-        {filters.map(([k, l]) => (
-          <Chip key={k} small label={l} on={filter === k} onPress={() => setFilter(k)} />
-        ))}
-      </ScrollView>
-    </View>
-  );
+  const home = useMemo(() => buildHome(s.ranked, s.brain, s.profile, s.loved, f), [s.ranked, s.brain, s.profile, s.loved, f]);
+  const filtered = f.kind !== 'all' || f.mood !== null;
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: c.bg }}>
-      <FlatList
-        data={feed}
-        keyExtractor={(t) => t.id}
-        contentContainerStyle={{ padding: 16, gap: 10 }}
-        ListHeaderComponent={header}
-        ListEmptyComponent={<Text style={{ color: c.muted, textAlign: 'center', padding: 40 }}>No matches with this filter. Try All.</Text>}
-        renderItem={({ item, index }) => (
-          <View style={{ gap: 10 }}>
-            <TitleCard t={item} onSkip={setSkipping} />
-            {!s.premium && index % AD_EVERY === AD_EVERY - 1 && <AdCard />}
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: 32, gap: 26 }}>
+        <View style={{ gap: 14 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16 }}>
+            <Heading size={30}>
+              Tonight<Text style={{ color: c.accent }}>.</Text>
+            </Heading>
+            <Pressable
+              onPress={() => setPicking(true)}
+              accessibilityRole="button"
+              style={({ pressed }) => ({ flexDirection: 'row', gap: 6, alignItems: 'center', backgroundColor: c.accent, borderRadius: 99, paddingHorizontal: 15, height: 42, opacity: pressed ? 0.8 : 1 })}
+            >
+              <Ionicons name="sparkles" size={16} color={c.accentInk} />
+              <Text style={{ color: c.accentInk, fontWeight: '700', fontSize: 15 }}>Pick for me</Text>
+            </Pressable>
           </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
+            <Chip small label="Movies" on={f.kind === 'movie'} onPress={() => setF({ ...f, kind: f.kind === 'movie' ? 'all' : 'movie' })} />
+            <Chip small label="Series" on={f.kind === 'series'} onPress={() => setF({ ...f, kind: f.kind === 'series' ? 'all' : 'series' })} />
+            {MOODS.map((m) => (
+              <Chip key={m} small label={m} on={f.mood === m} onPress={() => setF({ ...f, mood: f.mood === m ? null : m })} />
+            ))}
+          </ScrollView>
+        </View>
+
+        {home.hero ? (
+          <Hero r={home.hero} onSkip={setSkipping} />
+        ) : s.loading ? (
+          <View style={{ alignItems: 'center', gap: 14, paddingVertical: 90, paddingHorizontal: 32 }}>
+            <ActivityIndicator color={c.accent} size="large" />
+            <Heading size={21} style={{ textAlign: 'center' }}>
+              Finding titles for you
+            </Heading>
+            <Text style={{ color: c.muted, fontSize: 15, textAlign: 'center' }}>We're following what fans of your favourites watch next.</Text>
+          </View>
+        ) : s.failed ? (
+          <Empty icon="cloud-offline-outline" title="Couldn't load titles" body="Check your internet connection, then try again.">
+            <Button label="Try again" onPress={s.retry} />
+          </Empty>
+        ) : (
+          <Empty icon="film-outline" title="Nothing left that fits" body={filtered ? 'Try a different mood, or show everything.' : 'Add a language or an app in My taste to see more.'}>
+            {filtered && <Button label="Show everything" onPress={() => setF({ kind: 'all', mood: null })} />}
+          </Empty>
         )}
-      />
+
+        {home.rows.map((row, i) => (
+          <View key={row.key} style={{ gap: 26 }}>
+            <Rail title={row.title} sub={row.sub} items={row.items} />
+            {i === 0 && <SwipeNudge />}
+            {i === 2 && !s.premium && <AdSlot />}
+          </View>
+        ))}
+        {!s.live && <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center', paddingHorizontal: 32 }}>Sample titles. Live data turns on when a movie data key is added.</Text>}
+      </ScrollView>
+      <PickSheet visible={picking} onClose={() => setPicking(false)} />
       <SkipSheet title={skipping} onClose={() => setSkipping(null)} />
-    </SafeAreaView>
+    </View>
   );
 }
 
-/** Placeholder for a native ad slot. Real ads are wired up before launch. */
-function AdCard() {
+/** The one title we'd bet on tonight. */
+function Hero({ r, onSkip }: { r: Ranked; onSkip: (t: Title) => void }) {
+  const c = useColors();
+  const s = useStore();
+  const toast = useToast();
+  const { width, height } = useWindowDimensions();
+  const t = r.t;
+  const saved = s.watchlist.includes(t.id);
+  const why = reasons(t, r, s.brain, s.loved)[0];
+  const where = whereText(t, s.profile.services);
+  const w = Math.min(width, 560) - 32;
+  return (
+    <Pressable
+      onPress={() => openTitle(t)}
+      accessibilityLabel={`Tonight's best match: ${t.title}`}
+      style={{ width: w, height: Math.min(w * 1.32, height * 0.6), alignSelf: 'center', borderRadius: 24, overflow: 'hidden', backgroundColor: c.surface, justifyContent: 'flex-end' }}
+    >
+      <Image source={t.posterUrl?.replace('/w342/', '/w780/') ?? t.backdropUrl} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" transition={250} />
+      <LinearGradient colors={['transparent', 'rgba(10,12,19,0.72)', 'rgba(10,12,19,0.98)']} locations={[0.28, 0.62, 1]} style={StyleSheet.absoluteFill} />
+      <View style={{ position: 'absolute', top: 12, right: 12 }}>
+        <RoundButton icon="close" label={`Hide ${t.title}`} onPress={() => onSkip(t)} size={40} />
+      </View>
+      <View style={{ padding: 18, gap: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Match p={r.p} big />
+          <Text numberOfLines={1} style={{ color: '#e3e1dc', fontSize: 13.5, flex: 1 }}>
+            {[t.year, t.language, formatLength(t)].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
+        <Heading size={32} lines={2}>
+          {t.title}
+        </Heading>
+        <View style={{ flexDirection: 'row', gap: 7, alignItems: 'center' }}>
+          <Ionicons name={why.icon} size={16} color={c.accent} />
+          <Text numberOfLines={2} style={{ color: c.text, fontSize: 15, flex: 1 }}>
+            {why.text}
+          </Text>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+          <Button style={{ flex: 1 }} icon="play" label={where.mine ? `On ${where.text}` : 'See where to watch'} onPress={() => openTitle(t)} />
+          <RoundButton
+            icon={saved ? 'bookmark' : 'bookmark-outline'}
+            label={saved ? 'Remove from my list' : 'Save to my list'}
+            size={50}
+            bg={c.surface2}
+            color={saved ? c.accent : c.text}
+            onPress={() => {
+              s.toggleWatchlist(t);
+              toast(saved ? 'Removed from your list.' : 'Saved to your list.');
+            }}
+          />
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+function SwipeNudge() {
   const c = useColors();
   return (
-    <View style={{ borderWidth: 1, borderStyle: 'dashed', borderColor: c.line, borderRadius: radius.card, padding: 12, gap: 6, backgroundColor: c.surface }}>
-      <Text style={{ color: c.muted, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>SPONSORED</Text>
-      <Text style={{ color: c.text, fontSize: 15, fontWeight: '600' }}>Ad space</Text>
-      <Text style={{ color: c.muted, fontSize: 13 }}>Free users see one small card like this every 10 or so titles.</Text>
-      <Pressable onPress={() => router.push('/premium')} accessibilityRole="button">
-        <Text style={{ color: c.accent, fontWeight: '600' }}>Remove ads with Premium</Text>
-      </Pressable>
-    </View>
+    <Pressable
+      onPress={() => router.navigate('/swipe')}
+      accessibilityRole="button"
+      style={({ pressed }) => ({ marginHorizontal: 16, backgroundColor: c.accentSoft, borderRadius: radius.card, padding: 16, flexDirection: 'row', gap: 14, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}
+    >
+      <Ionicons name="albums" size={26} color={c.accent} />
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: c.text, fontWeight: '700', fontSize: 16 }}>Make these matches better</Text>
+        <Text style={{ color: c.muted, fontSize: 14, marginTop: 2 }}>Swipe a few titles. Every answer changes this page.</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={c.muted} />
+    </Pressable>
+  );
+}
+
+/** Where the one native ad goes for free users. Real ads are connected before launch. */
+function AdSlot() {
+  const c = useColors();
+  return (
+    <Pressable onPress={() => router.push('/premium')} accessibilityRole="button" style={{ marginHorizontal: 16, borderRadius: radius.card, borderWidth: 1, borderColor: c.line, padding: 14 }}>
+      <Text style={{ color: c.muted, fontSize: 13 }}>
+        Ad space. <Text style={{ color: c.accent, fontWeight: '700' }}>Go ad-free with Premium</Text>
+      </Text>
+    </Pressable>
   );
 }
