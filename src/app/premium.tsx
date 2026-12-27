@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Heading, useToast } from '../components/ui';
+import { PRICES } from '../lib/config';
 import { FREE_PICKS_PER_DAY } from '../lib/format';
 import { useStore } from '../lib/store';
 import { useColors } from '../lib/theme';
@@ -18,6 +19,7 @@ export default function Premium() {
   const c = useColors();
   const s = useStore();
   const toast = useToast();
+  const price = s.profile.country === 'India' ? PRICES.india : PRICES.elsewhere;
   const List = ({ items, soon }: { items: string[]; soon?: boolean }) => (
     <View style={{ gap: 12 }}>
       {items.map((b) => (
@@ -46,7 +48,9 @@ export default function Premium() {
               toast('Premium is on.');
             }}
           />
-          <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center' }}>Then ₹99 a month or ₹799 a year. Cancel anytime.</Text>
+          <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center' }}>
+            Then {price.month} a month or {price.year} a year. Cancel anytime.
+          </Text>
           <Button ghost label="Not now" onPress={() => router.back()} />
         </View>
       </ScrollView>

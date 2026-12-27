@@ -9,3 +9,9 @@ export const PREMIUM_READY = false;
 export const SUPPORT_EMAIL = '';
 
 export const PRIVACY_URL = 'https://brrajan0111s-team-tonight-app.expo.app/privacy';
+
+/**
+ * Premium prices shown in the app. Must match the prices set in the stores,
+ * which convert the dollar price to each country's own currency.
+ */
+export const PRICES = { india: { month: '₹49', year: '₹399' }, elsewhere: { month: '$1.49', year: '$11.99' } };
