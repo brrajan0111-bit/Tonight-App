@@ -9,6 +9,7 @@ import { PickSheet } from '../../components/PickSheet';
 import { openTitle, Rail, whereText } from '../../components/Rail';
 import { SkipSheet } from '../../components/Sheet';
 import { Button, Chip, Empty, Heading, Match, RoundButton, useToast } from '../../components/ui';
+import { PREMIUM_READY } from '../../lib/config';
 import { reasons, type Ranked } from '../../lib/engine';
 import { formatLength } from '../../lib/format';
 import { buildHome, type HomeFilter } from '../../lib/rows';
@@ -76,7 +77,7 @@ export default function Tonight() {
           <View key={row.key} style={{ gap: 26 }}>
             <Rail title={row.title} sub={row.sub} items={row.items} />
             {i === 0 && <SwipeNudge />}
-            {i === 2 && !s.premium && <AdSlot />}
+            {i === 2 && PREMIUM_READY && !s.premium && <AdSlot />}
           </View>
         ))}
         {!s.live && <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center', paddingHorizontal: 32 }}>Sample titles. Live data turns on when a movie data key is added.</Text>}

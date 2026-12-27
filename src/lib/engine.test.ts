@@ -110,8 +110,9 @@ test('ratings outweigh saves, and guesses are scored once', () => {
 
 test('free picks run out and refill the next day', () => {
   const s = { ...INITIAL, picks: { day: '2026-01-01', used: 3 } };
-  assert.equal(picksLeft(s, '2026-01-01'), 0);
-  assert.equal(picksLeft(s, '2026-01-02'), 3);
+  assert.equal(picksLeft(s, '2026-01-01', true), 0);
+  assert.equal(picksLeft(s, '2026-01-02', true), 3);
+  assert.equal(picksLeft(s, '2026-01-01', false), Infinity);
 });
 
 test('version 1 data carries over with real ids', () => {

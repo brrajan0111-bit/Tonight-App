@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
+import { PREMIUM_READY } from '../lib/config';
 import { FREE_PICKS_PER_DAY } from '../lib/format';
 import { useStore } from '../lib/store';
 import { useColors } from '../lib/theme';
@@ -73,7 +74,7 @@ export function PickSheet({ visible, onClose }: { visible: boolean; onClose: () 
           run({ max, mood, ex: '' });
         }}
       />
-      <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center' }}>{s.premium ? 'Unlimited picks with Premium' : `${s.picksLeft} of ${FREE_PICKS_PER_DAY} free picks left today`}</Text>
+      {PREMIUM_READY && <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center' }}>{s.premium ? 'Unlimited picks with Premium' : `${s.picksLeft} of ${FREE_PICKS_PER_DAY} free picks left today`}</Text>}
     </BottomSheet>
   );
 }

@@ -21,6 +21,7 @@ export default function RootLayout() {
             <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
             <Stack.Screen name="title/[id]" />
             <Stack.Screen name="premium" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="privacy" options={{ headerShown: true, title: 'Privacy policy', headerStyle: { backgroundColor: c.bg }, headerTintColor: c.text }} />
             <Stack.Screen name="about" options={{ headerShown: true, title: 'About', headerStyle: { backgroundColor: c.bg }, headerTintColor: c.text }} />
           </Stack>
         </ToastProvider>

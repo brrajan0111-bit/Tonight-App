@@ -1,3 +1,4 @@
+import { PREMIUM_READY } from './config.ts';
 import { LEGACY_IDS, SAMPLE_TITLES } from './sampleData.ts';
 import { FREE_PICKS_PER_DAY, today } from './format.ts';
 import type { Profile, Rating, Signal, SkipReason, Title } from './types.ts';
@@ -110,7 +111,7 @@ export const doneIds = (s: SavedState, day = today()) =>
       .map(([id]) => id),
   ]);
 
-export const picksLeft = (s: SavedState, day = today()) => (s.premium ? Infinity : Math.max(0, FREE_PICKS_PER_DAY - (s.picks.day === day ? s.picks.used : 0)));
+export const picksLeft = (s: SavedState, day = today(), limited = PREMIUM_READY) => (s.premium || !limited ? Infinity : Math.max(0, FREE_PICKS_PER_DAY - (s.picks.day === day ? s.picks.used : 0)));
 
 /** Carries over what version 1 saved. Its made-up sample ids become real ones. */
 export function migrateV1(old: Partial<SavedState>): SavedState {
