@@ -1,11 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRunPick } from '../../components/PickSheet';
+import { Picture } from '../../components/Picture';
 import { Rail } from '../../components/Rail';
 import { RATINGS } from '../../components/Sheet';
 import { Button, Empty, Heading, Match, RoundButton, useToast } from '../../components/ui';
@@ -103,7 +103,7 @@ export default function TitleScreen() {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 + insets.bottom }}>
         <View style={{ height: heroH, justifyContent: 'flex-end', backgroundColor: `hsl(${t.hue}, 34%, 20%)` }}>
-          <Image source={t.backdropUrl ?? t.posterUrl} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+          <Picture url={t.backdropUrl ?? t.posterUrl} />
           <LinearGradient colors={['rgba(10,12,19,0.45)', 'transparent', 'rgba(10,12,19,0.7)', c.bg]} locations={[0, 0.3, 0.7, 1]} style={StyleSheet.absoluteFill} />
           {t.trailer && (
             <View style={{ position: 'absolute', alignSelf: 'center', top: heroH * 0.36 }}>

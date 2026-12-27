@@ -1,9 +1,9 @@
 import { BricolageGrotesque_700Bold, BricolageGrotesque_800ExtraBold, useFonts } from '@expo-google-fonts/bricolage-grotesque';
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ToastProvider } from '../components/ui';
+import { Button, ToastProvider } from '../components/ui';
 import { StoreProvider } from '../lib/store';
 import { useColors } from '../lib/theme';
 
@@ -27,5 +27,22 @@ export default function RootLayout() {
         </ToastProvider>
       </StoreProvider>
     </SafeAreaProvider>
+  );
+}
+
+/** Shown instead of a crash. The small print is for us, from a screenshot. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const c = useColors();
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24, gap: 16 }}>
+      <Text style={{ color: c.text, fontSize: 24, fontWeight: '800' }}>Something went wrong</Text>
+      <Text style={{ color: c.muted, fontSize: 16, lineHeight: 23 }}>Your list and ratings are safe. Try again. If it keeps happening, send us a screenshot of this page.</Text>
+      <Button label="Try again" onPress={retry} />
+      <Text selectable style={{ color: c.muted, fontSize: 12 }}>
+        {error.message}
+        {'\n'}
+        {error.stack?.split('\n').slice(1, 6).join('\n')}
+      </Text>
+    </ScrollView>
   );
 }

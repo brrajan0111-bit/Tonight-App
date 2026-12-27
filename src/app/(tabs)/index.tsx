@@ -1,11 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PickSheet } from '../../components/PickSheet';
+import { Picture } from '../../components/Picture';
 import { openTitle, Rail, whereText } from '../../components/Rail';
 import { SkipSheet } from '../../components/Sheet';
 import { Button, Chip, Empty, Heading, Match, RoundButton, useToast } from '../../components/ui';
@@ -105,7 +105,7 @@ function Hero({ r, onSkip }: { r: Ranked; onSkip: (t: Title) => void }) {
       accessibilityLabel={`Tonight's best match: ${t.title}`}
       style={{ width: w, height: Math.min(w * 1.32, height * 0.6), alignSelf: 'center', borderRadius: 24, overflow: 'hidden', backgroundColor: c.surface, justifyContent: 'flex-end' }}
     >
-      <Image source={t.posterUrl?.replace('/w342/', '/w780/') ?? t.backdropUrl} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" transition={250} />
+      <Picture url={t.posterUrl?.replace('/w342/', '/w780/') ?? t.backdropUrl} top />
       <LinearGradient colors={['transparent', 'rgba(10,12,19,0.72)', 'rgba(10,12,19,0.98)']} locations={[0.28, 0.62, 1]} style={StyleSheet.absoluteFill} />
       <View style={{ position: 'absolute', top: 12, right: 12 }}>
         <RoundButton icon="close" label={`Hide ${t.title}`} onPress={() => onSkip(t)} size={40} />

@@ -1,10 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Image } from 'expo-image';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { matchPercent } from '../lib/engine';
 import { font, radius, useColors } from '../lib/theme';
 import type { Title } from '../lib/types';
+import { Picture } from './Picture';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -90,18 +90,15 @@ export function RoundButton({ icon, label, onPress, size = 44, color, bg }: { ic
   );
 }
 
-/** Poster image, or a coloured card with the name when there is none. Fills its parent unless given a width. */
+/** Poster image, over a coloured card with the name, which shows until it loads. Fills its parent unless given a width. */
 export function Poster({ t, width, style }: { t: Title; width?: number; style?: StyleProp<ViewStyle> }) {
   const box: ViewStyle = width ? { width, height: width * 1.5, borderRadius: radius.poster } : { width: '100%', height: '100%' };
   return (
     <View style={[box, { overflow: 'hidden', backgroundColor: `hsl(${t.hue}, 34%, 20%)`, justifyContent: 'flex-end' }, style]}>
-      {t.posterUrl ? (
-        <Image source={t.posterUrl} style={StyleSheet.absoluteFill} contentFit="cover" transition={180} accessibilityLabel={`${t.title} poster`} />
-      ) : (
-        <Heading size={16} lines={4} style={{ padding: 10 }}>
-          {t.title}
-        </Heading>
-      )}
+      <Heading size={16} lines={4} style={{ padding: 10 }}>
+        {t.title}
+      </Heading>
+      {t.posterUrl && <Picture url={t.posterUrl} label={`${t.title} poster`} />}
     </View>
   );
 }
