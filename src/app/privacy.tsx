@@ -11,7 +11,7 @@ const SECTIONS: [string, string][] = [
   ],
   [
     'Who else is involved',
-    'Expo hosts our server and delivers app updates. Like any website, it receives your internet address, and the app gives it a random ID for your installation. Posters load directly from TMDB, which also receives your internet address. We do not sell your data.',
+    'Expo hosts our server and delivers app updates. Like any website, it receives your internet address, and the app gives it a random ID for your installation. Posters usually load directly from TMDB, which then also receives your internet address. We do not sell your data.',
   ],
   ['Links to other apps', 'Streaming services and trailers on YouTube open outside Tonight. Their own privacy policies apply there.'],
   ['Children', 'Tonight is not made for children under 13.'],
