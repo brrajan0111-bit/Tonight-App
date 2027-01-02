@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { ScrollView, Text } from 'react-native';
+import { AdChoices } from '../components/AdCard';
 import { Button } from '../components/ui';
 import { useStore } from '../lib/store';
 import { useColors } from '../lib/theme';
@@ -15,6 +16,7 @@ export default function About() {
       <P>Where-to-watch data is provided by JustWatch.</P>
       {!s.live && <P>You are seeing built-in sample data. Live data turns on when a TMDB key is added.</P>}
       <Button ghost label="Privacy policy" onPress={() => router.push('/privacy')} />
+      <AdChoices />
       <Button ghost label="Reset the app (clears your taste and lists)" onPress={() => s.resetAll()} />
     </ScrollView>
   );

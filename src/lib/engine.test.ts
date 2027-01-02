@@ -5,7 +5,7 @@ import { formatLength } from './format.ts';
 import { moodsOf } from './moods.ts';
 import { buildHome } from './rows.ts';
 import { SAMPLE_TITLES } from './sampleData.ts';
-import { applyRating, applySkip, doneIds, INITIAL, migrateV1, picksLeft, toggleSaved, toSignals } from './state.ts';
+import { applyRating, applySkip, doneIds, INITIAL, migrateV1, toggleSaved, toSignals } from './state.ts';
 import type { Profile, Signal, Title } from './types.ts';
 
 const profile: Profile = { country: 'India', services: ['Netflix'], languages: ['Hindi', 'English'], subtitlesOk: true, avoid: ['Horror'], shortOnly: false };
@@ -106,13 +106,6 @@ test('ratings outweigh saves, and guesses are scored once', () => {
   s = applyRating(s, t, -2, 0.9);
   assert.equal(toSignals(s).length, 1);
   assert.deepEqual(s.guesses.map((g) => g.right), [true]);
-});
-
-test('free picks run out and refill the next day', () => {
-  const s = { ...INITIAL, picks: { day: '2026-01-01', used: 3 } };
-  assert.equal(picksLeft(s, '2026-01-01', true), 0);
-  assert.equal(picksLeft(s, '2026-01-02', true), 3);
-  assert.equal(picksLeft(s, '2026-01-01', false), Infinity);
 });
 
 test('version 1 data carries over with real ids', () => {

@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AdCard } from '../../components/AdCard';
 import { useRunPick } from '../../components/PickSheet';
 import { Picture } from '../../components/Picture';
 import { Rail } from '../../components/Rail';
@@ -218,6 +219,7 @@ export default function TitleScreen() {
             <Text style={{ color: c.muted, fontSize: 12.5 }}>{s.live ? 'Availability by JustWatch, via TMDB.' : 'Sample availability, not live.'}</Text>
           </Section>
         </View>
+        <AdCard spot="title" />
         {like.length >= 3 && <Rail title={`More like ${t.title}`} items={like} />}
       </ScrollView>
       <View style={{ position: 'absolute', top: insets.top + 8, left: 12 }}>

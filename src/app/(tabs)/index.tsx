@@ -9,7 +9,7 @@ import { Picture } from '../../components/Picture';
 import { openTitle, Rail, whereText } from '../../components/Rail';
 import { SkipSheet } from '../../components/Sheet';
 import { Button, Chip, Empty, Heading, Match, RoundButton, useToast } from '../../components/ui';
-import { PREMIUM_READY } from '../../lib/config';
+import { AdCard } from '../../components/AdCard';
 import { reasons, type Ranked } from '../../lib/engine';
 import { formatLength } from '../../lib/format';
 import { buildHome, type HomeFilter } from '../../lib/rows';
@@ -77,7 +77,7 @@ export default function Tonight() {
           <View key={row.key} style={{ gap: 26 }}>
             <Rail title={row.title} sub={row.sub} items={row.items} />
             {i === 0 && <SwipeNudge />}
-            {i === 2 && PREMIUM_READY && !s.premium && <AdSlot />}
+            {i === 2 && <AdCard spot="home" />}
           </View>
         ))}
         {!s.live && <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center', paddingHorizontal: 32 }}>Sample titles. Live data turns on when a movie data key is added.</Text>}
@@ -159,18 +159,6 @@ function SwipeNudge() {
         <Text style={{ color: c.muted, fontSize: 14, marginTop: 2 }}>Swipe a few titles. Every answer changes this page.</Text>
       </View>
       <Ionicons name="chevron-forward" size={18} color={c.muted} />
-    </Pressable>
-  );
-}
-
-/** Where the one native ad goes for free users. Real ads are connected before launch. */
-function AdSlot() {
-  const c = useColors();
-  return (
-    <Pressable onPress={() => router.push('/premium')} accessibilityRole="button" style={{ marginHorizontal: 16, borderRadius: radius.card, borderWidth: 1, borderColor: c.line, padding: 14 }}>
-      <Text style={{ color: c.muted, fontSize: 13 }}>
-        Ad space. <Text style={{ color: c.accent, fontWeight: '700' }}>Go ad-free with Premium</Text>
-      </Text>
     </Pressable>
   );
 }

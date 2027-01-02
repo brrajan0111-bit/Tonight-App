@@ -9,11 +9,11 @@ Built with Expo (React Native) and Expo Router.
 - **Quick start:** pick your apps and languages, then tap posters of titles you love. The wall reshapes around each tap.
 - **Tonight:** one best match with the reason for it, then rows such as "Because you loved 3 Idiots", "Ready on your apps", "Hidden gems" and "Something different". Filter by movies, series or mood.
 - **Swipe:** right to save, left if it's not for you, or say you've seen it. Every answer trains the predictions.
-- **Pick for me:** choose your time and mood and get one title from apps you already pay for. Free users get 3 a day.
+- **Pick for me:** choose your time and mood and get one title from apps you already pay for.
 - **Title page:** match, reasons, trailer, plot, where to stream, rent or buy, and more like it.
 - **Search** covers the whole TMDB catalogue. **My list** sorts what you saved by match and by app.
 - **My taste** shows what the app has learned and how often its guesses were right.
-- **Premium screen and ad slot:** placeholders. Store billing and a real ad network are added before launch.
+- **Free, paid for by ads:** one AdMob card on Tonight and one on the title page. Set the ids in `src/lib/config.ts` and `app.json`; until then test builds show Google's practice ads.
 - Everything is saved on the phone. Data from the first version carries over.
 
 ## How it predicts what you'll like
