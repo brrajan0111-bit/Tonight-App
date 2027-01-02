@@ -2,10 +2,11 @@
   "expo": {
     "name": "Tonight",
     "slug": "tonight-app",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
+    "backgroundColor": "#0a0c13",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.tonightapp.app"
@@ -18,7 +19,12 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.tonightapp.app"
+      "package": "com.tonightapp.app",
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -26,7 +32,15 @@
       "output": "server"
     },
     "plugins": [
-      "expo-router",
+      [
+        "expo-router",
+        {
+          "asyncRoutes": {
+            "web": false,
+            "default": false
+          }
+        }
+      ],
       [
         "expo-splash-screen",
         {
@@ -37,16 +51,19 @@
         }
       ],
       "expo-image",
-      "expo-font"
+      "expo-font",
+      "expo-status-bar",
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-3940256099942544~3347511713",
+          "iosAppId": "ca-app-pub-3940256099942544~1458002511"
+        }
+      ]
     ],
     "scheme": "tonight",
     "owner": "brrajan0111s-team",
     "extra": {
-      "router": {
-        "asyncRoutes": {
-          "web": true
-        }
-      },
       "eas": {
         "projectId": "eac219fd-e042-4d02-9d4c-43f4bb31b5d0"
       }

@@ -10,9 +10,9 @@ import type { Kind, Profile, Title } from './types.ts';
  */
 const TOKEN = process.env.EXPO_PUBLIC_TMDB_TOKEN ?? '';
 /** Our own server (EAS Hosting) that holds the TMDB token. Preferred over TOKEN. */
-const API_BASE = (process.env.EXPO_PUBLIC_API_BASE ?? '').replace(/\/$/, '');
+export const API_BASE = (process.env.EXPO_PUBLIC_API_BASE ?? '').replace(/\/$/, '');
 const BASE = 'https://api.themoviedb.org/3';
-const IMG = 'https://image.tmdb.org/t/p';
+export const IMG = 'https://image.tmdb.org/t/p';
 
 export const hasLiveData = () => API_BASE.length > 0 || TOKEN.length > 0;
 
@@ -63,15 +63,36 @@ const GENRE_IDS: Record<number, string[]> = {
 /** News, reality, soap and talk: not what "what should I watch tonight" means. */
 const SKIP_GENRES = [10763, 10764, 10766, 10767];
 
-async function get<T>(path: string, params: Record<string, string> = {}): Promise<T> {
-  const res = API_BASE
-    ? await fetch(`${API_BASE}/api/tmdb?${new URLSearchParams({ p: path, ...params }).toString()}`)
-    : await fetch(`${BASE}${path}?${new URLSearchParams(params).toString()}`, {
-        headers: { Authorization: `Bearer ${TOKEN}`, accept: 'application/json' },
-      });
-  if (!res.ok) throw new Error(`TMDB ${res.status} on ${path}`);
-  return res.json() as Promise<T>;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Phones wait forever on a stalled connection unless told otherwise. */
+async function request<T>(url: string, headers?: Record<string, string>): Promise<T> {
+  for (let tries = 0; ; tries++) {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 15000);
+    let status = 0;
+    try {
+      const res = await fetch(url, { headers, signal: stop.signal });
+      status = res.status;
+      if (res.ok) return (await res.json()) as T;
+      throw new Error(`Request failed (${status})`);
+    } catch (e) {
+      // Try once more, unless the answer was a clear no.
+      if (tries > 0 || (status >= 400 && status < 500 && status !== 429)) throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+    await wait(600);
+  }
 }
+
+const get = <T>(path: string, params: Record<string, string> = {}): Promise<T> =>
+  API_BASE
+    ? request<T>(`${API_BASE}/api/tmdb?${new URLSearchParams({ p: path, ...params }).toString()}`)
+    : request<T>(`${BASE}${path}?${new URLSearchParams(params).toString()}`, { Authorization: `Bearer ${TOKEN}`, accept: 'application/json' });
+
+/** Titles to load at once. Our server answers 10 per request, so this is a few requests. */
+const WIDE = API_BASE ? 80 : 8;
 
 /** Runs jobs a few at a time. Failed ones are dropped. */
 async function mapLimit<A, B>(items: A[], limit: number, job: (a: A) => Promise<B>): Promise<B[]> {
@@ -103,7 +124,7 @@ export interface Item {
   vote_average: number;
   vote_count: number;
   popularity: number;
-  overview: string;
+  overview?: string;
   poster_path: string | null;
   backdrop_path: string | null;
   media_type?: string;
@@ -150,7 +171,7 @@ function lite(kind: Kind, i: Item): Title {
     runtime: 0,
     rating: Math.round(i.vote_average * 10) / 10,
     votes: i.vote_count,
-    overview: i.overview,
+    overview: i.overview ?? '',
     cast: '',
     posterUrl: i.poster_path ? `${IMG}/w342${i.poster_path}` : undefined,
     backdropUrl: i.backdrop_path ? `${IMG}/w780${i.backdrop_path}` : undefined,
@@ -173,13 +194,47 @@ interface Loaded {
   link: { directors: number[]; stars: number[]; themes: number[]; lang: string };
 }
 
+/** Most titles our server gives in one answer. */
+const BATCH = 10;
+type Waiting = { id: string; retried?: boolean; done: (d: Details) => void; fail: (e: unknown) => void };
+const queues = new Map<string, Waiting[]>();
+
+/** Asks our server for many titles at once: calls made together share a request. */
+const batched = (id: string, region: string) => new Promise<Details>((done, fail) => enqueue({ id, done, fail }, region));
+
+function enqueue(x: Waiting, region: string) {
+  const q = queues.get(region) ?? [];
+  q.push(x);
+  if (q.length > 1) return;
+  queues.set(region, q);
+  setTimeout(() => flush(region), 10);
+}
+
+function flush(region: string) {
+  const q = queues.get(region) ?? [];
+  queues.delete(region);
+  for (let i = 0; i < q.length; i += BATCH) {
+    const part = q.slice(i, i + BATCH);
+    const ids = [...new Set(part.map((x) => x.id))].join();
+    request<{ titles: Record<string, Details>; failed: string[] }>(`${API_BASE}/api/titles?${new URLSearchParams({ ids, region }).toString()}`).then(
+      ({ titles, failed }) =>
+        part.forEach((x) => {
+          if (titles[x.id]) x.done(titles[x.id]);
+          else if (failed.includes(x.id) && !x.retried) enqueue({ ...x, retried: true }, region);
+          else x.fail(new Error(`No details for ${x.id}`));
+        }),
+      (e) => part.forEach((x) => x.fail(e)),
+    );
+  }
+}
+
 const parse = (id: string): [Kind, string] => id.split(':') as [Kind, string];
 
 async function load(id: string, region: string): Promise<Loaded> {
   const [kind, num] = parse(id);
-  const d = await get<Details>(`/${kind === 'movie' ? 'movie' : 'tv'}/${num}`, {
-    append_to_response: 'credits,keywords,recommendations,videos,watch/providers',
-  });
+  const d = API_BASE
+    ? await batched(id, region)
+    : await get<Details>(`/${kind === 'movie' ? 'movie' : 'tv'}/${num}`, { append_to_response: 'credits,keywords,recommendations,videos,watch/providers' });
   const where = d['watch/providers']?.results?.[region];
   const ids = d.genres.map((g) => g.id);
   const genres = genreNames(ids);
@@ -270,7 +325,7 @@ export async function loadPool({ profile, seeds, skip, cache, size = 180 }: Pool
   const recent = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
 
   const [seedDetails, ...lists] = await Promise.all([
-    mapLimit(seeds.slice(0, 14), 7, detail),
+    mapLimit(seeds.slice(0, 14), WIDE, detail),
     ...codes.flatMap((lang) =>
       KINDS.flatMap((kind) => {
         const big = lang === 'en' ? 1500 : 60;
@@ -324,7 +379,7 @@ export async function loadPool({ profile, seeds, skip, cache, size = 180 }: Pool
 
   // Second step: what fans of the strongest recommendations like.
   const near = [...cand.entries()].sort((a, b) => b[1].score - a[1].score).slice(0, 24).map(([id]) => id);
-  (await mapLimit(near, 8, detail)).forEach((x) => fromSeed(x, 0.3));
+  (await mapLimit(near, WIDE, detail)).forEach((x) => fromSeed(x, 0.3));
 
   lists.forEach((l) => l.forEach(({ kind, item }, i) => add(kind, item, (seeds.length ? 0.35 : 1) / (1 + i / 10))));
   const quality = (i: Item) => (i.vote_average * i.vote_count + 6.6 * 100) / (i.vote_count + 100) - 6.6;
@@ -333,7 +388,7 @@ export async function loadPool({ profile, seeds, skip, cache, size = 180 }: Pool
     .sort((a, b) => b.s - a.s)
     .slice(0, size)
     .map((x) => x.id);
-  return (await mapLimit(ids, 10, detail)).map((x) => x.t);
+  return (await mapLimit(ids, WIDE, detail)).map((x) => x.t);
 }
 
 /** Famous titles to tap in the quiz, mixed across the user's languages. */

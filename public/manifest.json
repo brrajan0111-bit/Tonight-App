@@ -1,0 +1,9 @@
+{
+  "name": "Tonight: What to Watch",
+  "short_name": "Tonight",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a0c13",
+  "theme_color": "#0a0c13",
+  "icons": [{ "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }]
+}

@@ -1,14 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PickSheet } from '../../components/PickSheet';
+import { Picture } from '../../components/Picture';
 import { openTitle, Rail, whereText } from '../../components/Rail';
 import { SkipSheet } from '../../components/Sheet';
 import { Button, Chip, Empty, Heading, Match, RoundButton, useToast } from '../../components/ui';
+import { AdCard } from '../../components/AdCard';
 import { reasons, type Ranked } from '../../lib/engine';
 import { formatLength } from '../../lib/format';
 import { buildHome, type HomeFilter } from '../../lib/rows';
@@ -76,7 +77,7 @@ export default function Tonight() {
           <View key={row.key} style={{ gap: 26 }}>
             <Rail title={row.title} sub={row.sub} items={row.items} />
             {i === 0 && <SwipeNudge />}
-            {i === 2 && !s.premium && <AdSlot />}
+            {i === 2 && <AdCard spot="home" />}
           </View>
         ))}
         {!s.live && <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center', paddingHorizontal: 32 }}>Sample titles. Live data turns on when a movie data key is added.</Text>}
@@ -104,7 +105,7 @@ function Hero({ r, onSkip }: { r: Ranked; onSkip: (t: Title) => void }) {
       accessibilityLabel={`Tonight's best match: ${t.title}`}
       style={{ width: w, height: Math.min(w * 1.32, height * 0.6), alignSelf: 'center', borderRadius: 24, overflow: 'hidden', backgroundColor: c.surface, justifyContent: 'flex-end' }}
     >
-      <Image source={t.posterUrl?.replace('/w342/', '/w780/') ?? t.backdropUrl} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" transition={250} />
+      <Picture url={t.posterUrl?.replace('/w342/', '/w780/') ?? t.backdropUrl} top />
       <LinearGradient colors={['transparent', 'rgba(10,12,19,0.72)', 'rgba(10,12,19,0.98)']} locations={[0.28, 0.62, 1]} style={StyleSheet.absoluteFill} />
       <View style={{ position: 'absolute', top: 12, right: 12 }}>
         <RoundButton icon="close" label={`Hide ${t.title}`} onPress={() => onSkip(t)} size={40} />
@@ -158,18 +159,6 @@ function SwipeNudge() {
         <Text style={{ color: c.muted, fontSize: 14, marginTop: 2 }}>Swipe a few titles. Every answer changes this page.</Text>
       </View>
       <Ionicons name="chevron-forward" size={18} color={c.muted} />
-    </Pressable>
-  );
-}
-
-/** Where the one native ad goes for free users. Real ads are connected before launch. */
-function AdSlot() {
-  const c = useColors();
-  return (
-    <Pressable onPress={() => router.push('/premium')} accessibilityRole="button" style={{ marginHorizontal: 16, borderRadius: radius.card, borderWidth: 1, borderColor: c.line, padding: 14 }}>
-      <Text style={{ color: c.muted, fontSize: 13 }}>
-        Ad space. <Text style={{ color: c.accent, fontWeight: '700' }}>Go ad-free with Premium</Text>
-      </Text>
     </Pressable>
   );
 }

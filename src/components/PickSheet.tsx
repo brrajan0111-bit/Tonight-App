@@ -1,7 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import { FREE_PICKS_PER_DAY } from '../lib/format';
 import { useStore } from '../lib/store';
 import { useColors } from '../lib/theme';
 import { MOODS, type Mood } from '../lib/types';
@@ -21,12 +20,8 @@ export function useRunPick() {
   return (p: PickParams, replace = false): boolean => {
     const exclude = p.ex ? p.ex.split(',') : [];
     const t = s.pick({ maxMinutes: p.max === 'any' ? null : Number(p.max), mood: p.mood === 'any' ? null : (p.mood as Mood), exclude });
-    if (t === 'none') {
+    if (!t) {
       toast(exclude.length ? "That's everything that fits. Try any length or any mood." : 'Nothing on your apps fits. Try any length or any mood.');
-      return false;
-    }
-    if (t === 'limit') {
-      router.push('/premium');
       return false;
     }
     const href = { pathname: '/title/[id]' as const, params: { id: t.id, pick: '1', max: p.max, mood: p.mood, ex: [...exclude, t.id].join(',') } };
@@ -44,7 +39,6 @@ const LENGTHS = [
 
 export function PickSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const c = useColors();
-  const s = useStore();
   const run = useRunPick();
   const [max, setMax] = useState('any');
   const [mood, setMood] = useState('any');
@@ -73,7 +67,6 @@ export function PickSheet({ visible, onClose }: { visible: boolean; onClose: () 
           run({ max, mood, ex: '' });
         }}
       />
-      <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center' }}>{s.premium ? 'Unlimited picks with Premium' : `${s.picksLeft} of ${FREE_PICKS_PER_DAY} free picks left today`}</Text>
     </BottomSheet>
   );
 }

@@ -1,7 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { buildBrain, pickOne, rank, type Brain, type PickOptions, type Ranked } from './engine';
-import { today } from './format';
 import { SAMPLE_TITLES } from './sampleData';
 import {
   applyRating,
@@ -10,7 +9,6 @@ import {
   INITIAL,
   isFull,
   migrateV1,
-  picksLeft,
   remember,
   toggleSaved,
   toSignals,
@@ -42,10 +40,8 @@ interface Store extends SavedState {
   rate: (t: Title, r: Rating) => void;
   skip: (t: Title, why: SkipReason) => void;
   toggleWatchlist: (t: Title) => void;
-  picksLeft: number;
-  /** Finds one title and uses up a pick. "limit" means no free picks are left. */
-  pick: (o: PickOptions) => Title | 'none' | 'limit';
-  setPremium: (on: boolean) => void;
+  /** One title for "Pick for me", or null if nothing fits. */
+  pick: (o: PickOptions) => Title | null;
   resetAll: () => void;
 }
 
@@ -144,7 +140,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const ranked = useMemo(() => rank(titles, brain, s.profile, doneIds(s)), [titles, brain, s.profile, s.ratings, s.hidden, s.snoozed]);
 
   const store = useMemo<Store>(() => {
-    const left = picksLeft(s);
     return {
       ...s,
       ready,
@@ -166,16 +161,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       skip: (t, why) => setS((p) => applySkip(p, t, why)),
       toggleWatchlist: (t) => setS((p) => toggleSaved(p, t)),
-      picksLeft: left,
-      pick: (o) => {
-        const best = pickOne(ranked, s.profile, o);
-        if (!best) return 'none';
-        if (left <= 0) return 'limit';
-        const day = today();
-        setS((p) => ({ ...p, picks: { day, used: (p.picks.day === day ? p.picks.used : 0) + 1 } }));
-        return best.t;
-      },
-      setPremium: (on) => setS((p) => ({ ...p, premium: on })),
+      pick: (o) => pickOne(ranked, s.profile, o)?.t ?? null,
       resetAll: () => {
         setPool(null);
         AsyncStorage.multiRemove([POOL_KEY, KEY_V1]).catch(() => {});

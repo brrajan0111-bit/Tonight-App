@@ -68,17 +68,6 @@ export default function MyTaste() {
           <Button ghost icon="options" label="Change my setup" onPress={() => router.push('/onboarding')} />
         </Section>
 
-        <Section title="Tonight Premium">
-          {s.premium ? (
-            <Text style={{ color: c.text, fontSize: 15 }}>You're on Premium. No ads and unlimited picks.</Text>
-          ) : (
-            <>
-              <Text style={{ color: c.muted, fontSize: 15 }}>No ads and as many picks as you like.</Text>
-              <Button label="See Premium" onPress={() => router.push('/premium')} />
-            </>
-          )}
-        </Section>
-
         <Text onPress={() => router.push('/about')} accessibilityRole="link" style={{ color: c.muted, fontSize: 14, textAlign: 'center', padding: 8 }}>
           About and data credits
         </Text>

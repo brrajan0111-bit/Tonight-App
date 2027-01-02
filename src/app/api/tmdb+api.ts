@@ -1,3 +1,5 @@
+import { reply, tmdb } from '../../server/tmdb';
+
 /**
  * Server-side proxy to TMDB, deployed with EAS Hosting. The app calls
  * /api/tmdb?p=/discover/movie&... and this adds the secret TMDB token, so the
@@ -7,17 +9,14 @@
 const ALLOWED = /^\/(discover\/(movie|tv)|(movie|tv)\/\d+(\/recommendations)?|search\/multi)$/;
 
 export async function GET(request: Request): Promise<Response> {
-  const token = process.env.TMDB_TOKEN;
-  if (!token) return Response.json({ error: 'Server is missing TMDB_TOKEN' }, { status: 500 });
+  if (!process.env.TMDB_TOKEN) return reply({ error: 'Server is missing TMDB_TOKEN' }, 500);
 
-  const url = new URL(request.url);
-  const path = url.searchParams.get('p') ?? '';
-  if (!ALLOWED.test(path)) return Response.json({ error: 'Path not allowed' }, { status: 400 });
-  url.searchParams.delete('p');
+  const params = new URL(request.url).searchParams;
+  const path = params.get('p') ?? '';
+  if (!ALLOWED.test(path)) return reply({ error: 'Path not allowed' }, 400);
+  params.delete('p');
 
-  const upstream = await fetch(`https://api.themoviedb.org/3${path}?${url.searchParams.toString()}`, {
-    headers: { Authorization: `Bearer ${token}`, accept: 'application/json' },
-  });
+  const upstream = await tmdb(path, params);
   return new Response(upstream.body, {
     status: upstream.status,
     headers: {
